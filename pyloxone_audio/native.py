@@ -135,6 +135,17 @@ def _shuffle(value: object) -> bool | None:
     return None
 
 
+def _normalise_status_row(row: dict) -> dict:
+    """Reconcile status-only shuffle aliases without laundering unknown evidence."""
+    normalised = dict(row)
+    values = [_shuffle(row[key]) for key in ("shuffle", "plshuffle") if key in row]
+    if values:
+        normalised["plshuffle"] = (
+            values[0] if all(value is values[0] for value in values) else None
+        )
+    return normalised
+
+
 def _repeat(value: object) -> AudioRepeatMode | None:
     """Do not silently turn an unknown enum or a bool into a queue mode."""
     return AudioRepeatMode(value) if type(value) is int and value in (0, 1, 3) else None
@@ -163,18 +174,43 @@ class AudioZoneMetadata:
     native_mode: str | None = None
     parent_id: str | None = None
     source_name: str | None = None
+    volume: float | None = None
+    event_repeat: AudioRepeatMode | None = None
     shuffle: bool | None = None
     repeat: AudioRepeatMode | None = None
     shuffle_switch_supported: bool | None = None
     # Explicit null/invalid/zero is not an omitted native mode field.
     mode_fields_present: frozenset[str] = field(default_factory=frozenset, repr=False, compare=False)
+    native_power: str | None = None
+
+    @property
+    def control_mode(self) -> str | None:
+        """Qualify a powered, selected nonterminal track without rewriting wire mode.
+
+        Native pause can report stop/on. A bare stop, powered-off zone, stream
+        or exhausted track is not evidence of a resumable paused context.
+        Callers still enforce their own freshness, identity and owner fences.
+        """
+        if self.native_mode == "stop":
+            return "pause" if (
+                self.native_power == "on" and self.event_idle and self.event_active is False
+                and self.playback_mode == "stop" and self.audio_path
+                and any(self.audio_path.startswith(prefix) and self.audio_path.removeprefix(prefix).strip()
+                        for prefix in ("spotify:track:", "library:local:track:"))
+                and self.source in {"Spotify", "Local Library"}
+                and (self.source != "Spotify" or self.source_name is not None)
+                and self.playback_restrictions is not None
+                and self.position is not None and self.duration is not None
+                and 0 <= self.position < self.duration
+            ) else None
+        return self.native_mode if self.native_mode in ("play", "pause") else None
 
     @property
     def has_observation(self) -> bool:
         """Distinguish parsed observations from generated timestamp/default fields."""
         return self.event_active is True or any(value is not None for value in (
             self.audio_path, self.title, self.artist, self.album, self.cover_url,
-            self.source, self.source_name, self.parent_id, self.native_mode,
+            self.source, self.source_name, self.parent_id, self.native_mode, self.native_power,
             self.event, self.position, self.duration, self.playback_restrictions,
             self.shuffle, self.repeat,
         ))
@@ -194,13 +230,27 @@ def audio_mode_supported(
     permissions = row.playback_restrictions
     if operation == "shuffle":
         return bool(row.shuffle_switch_supported is True and row.shuffle is not None
-                    and row.native_mode == "play" and permissions & 2048)
-    if operation == "repeat" and row.repeat is not None and row.native_mode in ("play", "pause"):
+                    and row.control_mode in ("play", "pause") and permissions & 2048)
+    if operation == "repeat" and row.repeat is not None and row.control_mode in ("play", "pause"):
         if repeat is None:
             return permissions & (4096 | 8192) == (4096 | 8192)
         return bool(permissions & {AudioRepeatMode.OFF: 4096 | 8192,
                                    AudioRepeatMode.ALL: 4096, AudioRepeatMode.ONE: 8192}[repeat])
     return False
+
+
+def audio_skip_supported(row: AudioZoneMetadata | None, direction: str) -> bool:
+    """Use pinned native PREV=512/NEXT=1024 independently; unknown denies."""
+    bit = {"prev": 512, "next": 1024}.get(direction)
+    return bool(
+        bit and row is not None and row.event_idle and row.event_active is False
+        and row.control_mode in ("play", "pause") and row.audio_path and row.source
+        and row.source not in {"TuneIn", "Loxone Radio", "Line-In", "Soundsuit"}
+        and not row.audio_path.startswith("custom:station")
+        and row.received_at is not None
+        and 0 <= (datetime.now(UTC) - row.received_at).total_seconds() <= 30
+        and row.playback_restrictions is not None and row.playback_restrictions & bit
+    )
 
 
 def _no_event(code: object) -> bool:
@@ -356,6 +406,9 @@ def parse_audio_events(payload: object) -> tuple[AudioZoneMetadata, ...]:
                 duration=duration,
                 position_updated_at=received_at if position is not None else None,
                 native_mode=row["mode"] if row.get("mode") in ("play", "pause", "stop") else None,
+                native_power=row["power"] if row.get("power") in ("on", "off", "offline") else None,
+                volume=(v if (v := _seconds(row.get("volume"))) is not None and v <= 100 else None),
+                event_repeat=_repeat(row.get("plrepeat")) if is_event else None,
                 playback_mode=row["mode"] if timed_track else None,
                 received_at=received_at,
                 playback_restrictions=(row["pbr"] if type(row.get("pbr")) is int and row["pbr"] >= 0 else None),
@@ -528,6 +581,22 @@ class AudioServerCommands:
             message = "Audio playback command was not acknowledged"
             raise AudioCommandError(message)
 
+    async def async_room_volume(self, player_id, percent, *, is_current, on_send=None):
+        """Official exact-player absolute volume; never a no-start promise."""
+        target = audio_player_id(player_id)
+        if target is None or type(percent) is not int or not 0 <= percent <= 100:
+            raise ValueError('Exact player and integer volume required')
+        credentials = self._credentials()
+        valid = True
+        def applicable():
+            nonlocal valid
+            valid = bool(valid and not self._closed and self._credentials() == credentials and is_current())
+            return valid
+        result = await self._async_request(f'audio/{target}/volume/{percent}', 'volume_result',
+                                          is_current=applicable, on_send=on_send, strict_reply=True)
+        if not applicable() or result is not True:
+            raise AudioCommandError('Room volume unacknowledged or superseded; no retry')
+
     async def async_update_group(self, group_id, members, *, is_current, on_send=None):
         """Send one typed group-ID update; authoritative state is a separate feed."""
         from .grouping import group_id_segment
@@ -582,6 +651,32 @@ class AudioServerCommands:
         ):
             raise AudioCommandError("Grouped transport reply did not confirm every exact participant")
 
+    async def async_group_volume(self, members, percent, *, is_current, on_send=None):
+        """Native fixed-group balance, not an emulated per-room mean/delta."""
+        if (not isinstance(members, tuple) or not 2 <= len(members) <= 256
+            or any(type(p) is not int or not 0 < p <= 2**31 - 1 for p in members)
+            or len(set(members)) != len(members)
+            or type(percent) is not int or not 0 <= percent <= 100):
+            raise ValueError('Exact participants and integer percentage required')
+        credentials = self._credentials()
+        reply = await self._async_request(
+            f'audio/grouped/volume/{percent}/' + ','.join(map(str, members)),
+            'grouped_volume_result', is_current=is_current, on_send=on_send,
+            strict_reply=True,
+        )
+        if self._closed or self._credentials() != credentials or not is_current():
+            raise AudioCommandError('Fixed volume superseded during cleanup')
+        rows = reply.get('players') if isinstance(reply, dict) else None
+        if (not isinstance(reply, dict) or set(reply) != {'players'}
+            or not isinstance(rows, list) or len(rows) != len(members)
+            or any(not isinstance(r, dict) or set(r) != {'playerid', 'volume'}
+                   or type(r['playerid']) is not int or r['playerid'] not in members
+                   or type(r['volume']) not in (int, float) or not 0 <= r['volume'] <= 100
+                   for r in rows)
+            or len({r['playerid'] for r in rows}) != len(members)):
+            raise AudioCommandError('Fixed volume reply did not identify every exact room level')
+        return {r['playerid']: r['volume'] for r in rows}
+
     async def async_set_shuffle(
         self, player_id: object, shuffle: bool, *, is_current: Callable[[], bool],
     ) -> None:
@@ -598,25 +693,29 @@ class AudioServerCommands:
 
     async def async_set_repeat(
         self, player_id: object, repeat: AudioRepeatMode, *, is_current: Callable[[], bool],
+        on_send: Callable[[], None] | None = None,
     ) -> None:
         """Send the reviewed 0/1/3 enum once; no silent 2-to-3 conversion."""
         target = audio_player_id(player_id)
         if target is None or not isinstance(repeat, AudioRepeatMode):
             raise ValueError("Repeat requires an exact player and AudioRepeatMode")
+        options = {"is_current": is_current}
+        if on_send is not None:
+            options["on_send"] = on_send
         reply = await self._async_request(
-            f"audio/{target}/repeat/{int(repeat)}", "repeat_result", is_current=is_current,
+            f"audio/{target}/repeat/{int(repeat)}", "repeat_result", **options,
         )
         if not isinstance(reply, dict) or type(reply.get("repeat")) is not int or _repeat(reply["repeat"]) != repeat:
             raise AudioCommandError("Repeat was not acknowledged with the requested mode; no retry was sent")
 
-    async def async_upload_announcement(self, session: Any, filename: str, data: bytes) -> None:
+    async def async_upload_announcement(self, session: Any, filename: str, data: bytes, *, report: bool = False) -> None:
         """Upload bounded, owned WAV bytes through the native temporary spool."""
         if (
             self._closed
             or not isinstance(filename, str)
             or not re.fullmatch(r"pyloxone-[a-f0-9]{16,32}\.wav", filename)
             or not isinstance(data, bytes)
-            or not _WAV_HEADER_BYTES <= len(data) <= 8 * 1024 * 1024
+            or not _WAV_HEADER_BYTES <= len(data) <= (32 if report else 8) * 1024 * 1024
             or data[:4] != b"RIFF"
             or data[8:12] != b"WAVE"
         ):
@@ -649,9 +748,11 @@ class AudioServerCommands:
         on_send: Callable[[], None] | None = None,
     ) -> None:
         """Play one uploaded WAV as a native temporary announcement, once."""
-        target = audio_player_id(player_id)
+        targets = player_id if isinstance(player_id, tuple) else (player_id,)
         if (
-            target is None
+            not 1 <= len(targets) <= 256
+            or any(type(p) is not int or audio_player_id(p) is None for p in targets)
+            or len(set(targets)) != len(targets)
             or not isinstance(filename, str)
             or not re.fullmatch(r"pyloxone-[a-f0-9]{16,32}\.wav", filename)
         ):
@@ -660,7 +761,7 @@ class AudioServerCommands:
         if type(volume) is not int or not 0 <= volume <= _MAX_ANNOUNCEMENT_VOLUME:
             message = "Announcement volume must be an integer from 0 to 100"
             raise ValueError(message)
-        command = f"audio/grouped/playuploadedfile/{filename}/{target}#{volume}"
+        command = f"audio/grouped/playuploadedfile/{filename}/" + ",".join(f"{p}#{volume}" for p in targets)
         if (
             await self._async_request(command, "playuploadedfile_result", is_current=is_current, on_send=on_send)
             is not True
@@ -759,7 +860,7 @@ class AudioServerCommands:
         ):
             message = "Native player status is missing or ambiguous"
             raise AudioCommandError(message)
-        return parse_audio_events({"audio_event": rows})[0]
+        return parse_audio_events({"audio_event": [_normalise_status_row(rows[0])]})[0]
 
     async def async_recent_sources(self, player_id: object) -> Any:
         """Read native room-local recent selections; never create guessed history."""

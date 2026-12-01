@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from homeassistant.components.media_player import BrowseMedia, SearchMedia
 from homeassistant.components.media_player.const import MediaClass
-from pyloxone_audio.models import MediaNode, SearchResult
+from pyloxone_audio import MediaNode, SearchResult
 
 
 def to_ha_browse(node: MediaNode) -> BrowseMedia:

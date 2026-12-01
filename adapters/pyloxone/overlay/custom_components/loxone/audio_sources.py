@@ -9,7 +9,7 @@ from pyloxone_audio import sources
 
 if TYPE_CHECKING:
     from datetime import datetime
-    from pyloxone_audio.native import AudioZoneMetadata
+    from pyloxone_audio import AudioZoneMetadata
 
 # Immutable configuration, not mutation of the portable module or its default.
 # Resolve HA's current UTC provider at the point of observation (also in tests).

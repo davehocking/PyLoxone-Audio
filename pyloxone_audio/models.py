@@ -13,6 +13,7 @@ class MediaKind(StrEnum):
     CHANNEL = 'channel'
     DIRECTORY = 'directory'
     EPISODE = 'episode'
+    GENRE = 'genre'
     PLAYLIST = 'playlist'
     PODCAST = 'podcast'
     TRACK = 'track'

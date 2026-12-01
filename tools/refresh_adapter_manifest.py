@@ -11,10 +11,7 @@ spec = json.loads(manifest.read_text())
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--accepted-manifest', type=Path, help='Explicit immutable accepted descriptor for an isolated source assembly')
 args = parser.parse_args()
-accepted = json.loads(args.accepted_manifest.read_text()) if args.accepted_manifest else json.loads(subprocess.check_output([
-    "git", "-C", str(ROOT), "show",
-    "a6e668c90709bc53893456169dfdfde7e860c648:adapters/pyloxone/BASE.json",
-]))
+accepted = json.loads((args.accepted_manifest or ROOT / 'adapters/pyloxone/BASE-SHIPPING.json').read_text())
 if spec["base_files"] != accepted["base_files"] or spec["git_commit"] != accepted["git_commit"]:
     raise SystemExit("Pinned upstream base changed")
 root = manifest.parent / "overlay"

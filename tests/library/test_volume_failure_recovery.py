@@ -25,20 +25,31 @@ async def test_volume_failure_keeps_topology_and_confirmed_values_not_success(pl
             levels[second] = 50; c.observe_current()
         if failure == 'partial-confirmed' and p == first:
             levels[p] = v; c.observe_current()
+    async def native_volume(p, v, *, is_current, on_send):
+        assert is_current()
+        on_send()
+        send(p, v)
+        if failure in ('timeout', 'cancel'):
+            await asyncio.Event().wait()  # no native acknowledgement
+    sender.async_room_volume = native_volume
     task = asyncio.create_task(c.async_volume(second, 7, levels.get, send))
     try:
         await sent.wait()
         if failure == 'cancel': task.cancel()
         result = (await asyncio.gather(task, return_exceptions=True))[0]
-        assert isinstance(result, asyncio.CancelledError if failure == 'cancel' else AudioCommandError)
-        assert writes == ([(first, 0), (second, 21)] if failure == 'partial-confirmed' else [(first, 0)])
+        if failure in ('outside-volume', 'partial-confirmed'):
+            # Native acceptance succeeds without waiting for room broadcasts.
+            assert result is None
+        else:
+            assert isinstance(result, asyncio.CancelledError if failure == 'cancel' else AudioCommandError)
+        assert writes == ([(first, 0), (second, 21)] if failure in ('outside-volume', 'partial-confirmed') else [(first, 0)])
         assert c.snapshot is snapshot and not c.uncertain
         assert levels[first] == (0 if failure == 'partial-confirmed' else 10)
         assert levels[second] == (50 if failure == 'outside-volume' else 38)
         assert not c._tasks and not c._requests and not c._scope and not c._lock.locked()
         # A later feedback updates actual state, never replays the remaining send.
         levels[first] = 0; c.observe_current(); await asyncio.sleep(0)
-        assert len(writes) == (2 if failure == 'partial-confirmed' else 1)
+        assert len(writes) == (2 if failure in ('outside-volume', 'partial-confirmed') else 1)
         assert mean_volume_percent(list(levels.values())) == (25 if failure == 'outside-volume' else 19)
         def confirm(p, v):
             writes.append((p, v)); levels[p] = v; c.observe_current()
@@ -67,6 +78,12 @@ async def test_failed_volume_revokes_captured_queue_not_future_deliberate_work(q
         reserve = lambda players: (lambda: True, lambda: None)
         if queued == 'group-play': return c.async_transport(1, 'play', reserve)
         return c.async_room_transport(2, 'pause', reserve)
+    async def native_volume(p, v, *, is_current, on_send):
+        assert is_current()
+        on_send()
+        send(p, v)
+        await asyncio.Event().wait()  # cancellation before native acknowledgement
+    sender.async_room_volume = native_volume
     active = asyncio.create_task(c.async_volume(1, 7, levels.get, send))
     pending = None
     try:
@@ -106,6 +123,12 @@ async def test_volume_failure_does_not_revive_revoked_membership_or_request(boun
         elif boundary == 'invalidate': c.invalidate()
         else:
             asyncio.create_task(c.async_close())
+    async def native_volume(p, v, *, is_current, on_send):
+        assert is_current()
+        on_send()
+        send(p, v)
+        await asyncio.sleep(0)  # socket await admits concurrently scheduled close
+    sender.async_room_volume = native_volume
     try:
         result = (await asyncio.gather(c.async_volume(1, 7, levels.get, send), return_exceptions=True))[0]
         assert isinstance(result, (AudioCommandError, asyncio.CancelledError))

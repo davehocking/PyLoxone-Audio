@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PyLoxone-Audio"
-version = "0.1.7"
+version = "0.2.0"
 description = "Native audio transport and source policies for PyLoxone"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -22,4 +22,4 @@ Releases = "https://github.com/davehocking/PyLoxone-Audio/releases"
 packages = ["pyloxone_audio"]
 
 [tool.setuptools.package-data]
-pyloxone_audio = ["py.typed"]
+pyloxone_audio = ["py.typed", "artwork/*.svg"]

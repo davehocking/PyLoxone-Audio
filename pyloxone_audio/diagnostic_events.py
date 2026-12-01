@@ -87,7 +87,8 @@ ENUMS = {
         "getservicefolder", "globalsearch", "dgroup", "playuploadedfile",
     },
     "transport": {"audio_server", "miniserver", "source", "ha_service"},
-    "source": {"spotify", "library", "tunein", "loxoneradio", "linein", "airplay", "bluetooth", "unknown"},
+    "source": {"spotify", "library", "tunein", "loxoneradio", "radio", "linein", "airplay", "bluetooth", "unknown"},
+    "provider": {"tunein", "loxoneradio"},
     "outcome": {"returned", "error", "cancelled", "timeout"},
     "ha_state": {"playing", "paused", "idle", "off", "on", "standby", "buffering", "unknown", "unavailable"},
     "request_kind": {"transport", "source_start", "seek", "status", "browse", "search", "group_change", "group_transport", "announcement", "mode", "other"},
@@ -137,6 +138,34 @@ BOOLEANS = frozenset(
 IDENTITIES = frozenset(
     {"player", "room", "entry", "account", "content", "request_id", "parent", "operation_id", "ha_context_id", "ha_track", "group_id", "group_revision", "leader"}
 )
+
+
+def _radio_content(component):
+    if type(component) is not str:
+        return None
+    if not (1 <= len(component) <= 16384):
+        return None
+    if '/' in component:
+        return None
+    if re.search(r'%(?![0-9a-fA-F]{2})', component):
+        return None
+    try:
+        decoded = unquote(component, errors='strict')
+    except UnicodeError:
+        return None
+    if not decoded.strip():
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 or 0xD800 <= ord(ch) <= 0xDFFF for ch in decoded):
+        return None
+    provider = None
+    head = decoded.partition(':')
+    prefix = head[0]
+    if head[1] == ':' and (prefix == 'tunein' or prefix == 'loxoneradio'):
+        if not head[2].strip():
+            return None
+        provider = prefix
+    return (decoded, provider)
+
 
 
 class _Operation:
@@ -235,6 +264,15 @@ class DiagnosticEmitter:
             return None
         player = self.alias("player", int(parts[1]))
         operation = parts[2]
+        # Radio's native command has exactly one encoded content component.
+        # Adding its source enum must not admit Spotify-only suffix variants.
+        if operation == "serviceplay" and parts[3:4] == ["radio"]:
+            if len(parts) != 6 or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", parts[4]):
+                return None
+            content = _radio_content(parts[5])
+            if content is None:
+                return None
+            return f"audio/{player}/serviceplay/radio/{self.alias('account', parts[4])}/{self.alias('content', content[0])}"
         item_flag = ""
         if (
             operation == "serviceplay" and len(parts) in (7, 10)
@@ -305,7 +343,7 @@ class DiagnosticEmitter:
             for name, value in fields.items():
                 if name in IDENTITIES and type(value) in (str, int):
                     row[name] = self.alias(name, value)
-                elif name in ENUMS and isinstance(value, str) and value in ENUMS[name]:
+                elif name in ENUMS and name != "provider" and isinstance(value, str) and value in ENUMS[name]:
                     row[name] = value
                 elif (
                     name in NUMBERS
@@ -319,6 +357,17 @@ class DiagnosticEmitter:
                 elif name == "route" and (route := self.route(value)) is not None:
                     row[name] = route
                     row["operation"] = route.split("/")[2]
+            # Provider is derived, never caller passthrough, and independent
+            # of field order. A generic radio source is not a TuneIn claim.
+            source = row.get("source")
+            provider = source if source in {"tunein", "loxoneradio"} else None
+            route = row.get("route", "")
+            if route.split("/")[2:4] == ["serviceplay", "radio"]:
+                radio = _radio_content(fields["route"].split("/")[5])
+                if radio is not None:
+                    provider = radio[1] if source in (None, "radio", radio[1]) else None
+            if provider is not None:
+                row["provider"] = provider
             self._sink(row)
         except Exception:
             self.sink_failures += 1

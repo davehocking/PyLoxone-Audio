@@ -34,7 +34,8 @@ if TYPE_CHECKING:
 
 
 type _RecoveryBinding = tuple[
-    AudioServerCommands, Callable[[], int], Callable[[], bool]
+    AudioServerCommands, Callable[[], int], Callable[[], bool],
+    Callable[[], tuple[Callable[[], bool], Callable[[], None]]] | None,
 ]
 type _TaskFactory = Callable[[Coroutine[Any, Any, None]], asyncio.Task[None]]
 
@@ -58,10 +59,13 @@ class AudioMetadataCoordinator:
     def __init__(self, host: str) -> None:
         """Prepare a receive-only listener without opening a connection."""
         self._listeners: dict[int, set[Callable[[], None]]] = {}
+        self._observers: dict[int, set[Callable[[AudioZoneMetadata | None], None]]] = {}
         self._client = AudioServerListener(host, self._on_update)
         self._http_origin = audioserver_uri(host).replace("ws://", "http://", 1)
         self._task: asyncio.Task[None] | None = None
         self._playing: set[int] = set()
+        # Observation interest is not positive-playing command-socket retention.
+        self._paused: set[int] = set()
         self._active_since: dict[int, datetime] = {}
         self._stale: set[int] = set()
         self._requested_refresh: set[int] = set()
@@ -103,6 +107,7 @@ class AudioMetadataCoordinator:
             binding[0].observe_playback(player, False)
         self._bindings.clear()
         self._playing.clear()
+        self._paused.clear()
         self._active_since.clear()
         self._stale.clear()
         self._requested_refresh.clear()
@@ -112,6 +117,8 @@ class AudioMetadataCoordinator:
                 await self._task
             self._task = None
         self._listeners.clear()
+        self._observe(None)
+        self._observers.clear()
 
     def set_playing(self, player_id: int, playing: bool) -> None:
         """Use independent native playback feedback without certifying old content."""
@@ -122,12 +129,31 @@ class AudioMetadataCoordinator:
             if player_id in self._playing and self.get(player_id) is None:
                 self._stale.add(player_id)
             self._playing.discard(player_id)
-            self._requested_refresh.discard(player_id)
-            self._mode_recovery.pop(player_id, None)
             self._active_since.pop(player_id, None)
-            if task := self._recoveries.get(player_id):
-                task.cancel()
+            if player_id not in self._paused:
+                self._requested_refresh.discard(player_id)
+                self._mode_recovery.pop(player_id, None)
+                if task := self._recoveries.get(player_id):
+                    task.cancel()
         self._check_freshness()
+
+    @staticmethod
+    def _qualified_pause(row: AudioZoneMetadata) -> bool:
+        """Renew only an ordinary selected track, never a bare stopped zone."""
+        return bool(
+            row.control_mode == "pause" and row.event_idle and row.event_active is False
+            and row.native_power not in {"off", "offline"}
+            and row.source in {"Spotify", "Local Library"}
+            and (row.source != "Spotify" or row.source_name is not None)
+            and row.audio_path and row.parent_id is not None
+            and row.playback_restrictions is not None
+            and row.position is not None and row.duration is not None
+            and 0 <= row.position < row.duration
+        )
+
+    def _renewal_due(self, player: int, remaining: float) -> float:
+        """Start paused reads before expiry; never lengthen observation lifetime."""
+        return remaining - (_ACTIVE_SAMPLE_SECONDS / 2 if player in self._paused else 0)
 
     def _remaining(self, player_id: int) -> float:
         """Bound active display by sample age; untouched idle data need not expire."""
@@ -159,7 +185,7 @@ class AudioMetadataCoordinator:
     def get(self, player_id: int) -> AudioZoneMetadata | None:
         """Withhold expired active content from presentation AND command guards."""
         if player_id in self._stale or (
-            player_id in self._playing and self._remaining(player_id) <= 0
+            player_id in self._playing | self._paused and self._remaining(player_id) <= 0
         ):
             return None
         return self._client.get(player_id)
@@ -171,9 +197,10 @@ class AudioMetadataCoordinator:
         *,
         intent: Callable[[], int],
         available: Callable[[], bool],
+        context: Callable[[], tuple[Callable[[], bool], Callable[[], None]]] | None = None,
     ) -> Callable[[], None]:
         """Bind opted-in recovery to the actual entity's intent and lifecycle."""
-        binding = (commands, intent, available)
+        binding = (commands, intent, available, context)
         self._mode_recovery.pop(player_id, None)
         self._requested_refresh.discard(player_id)
         self._bindings[player_id] = binding
@@ -181,6 +208,7 @@ class AudioMetadataCoordinator:
         def remove() -> None:
             if self._bindings.get(player_id) is binding:
                 del self._bindings[player_id]
+                self._paused.discard(player_id)
                 commands.observe_playback(player_id, False)
                 self.set_playing(player_id, False)
 
@@ -289,13 +317,30 @@ class AudioMetadataCoordinator:
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
-        if self._create_task is None or not self._playing:
+        if self._create_task is None or not (self._playing | self._paused):
             return
         loop = asyncio.get_running_loop()
         delays = []
-        for player in self._playing:
+        for player in self._playing | self._paused:
             self._mode_recovery_pending(player)
             remaining = self._remaining(player)
+            if player in self._paused:
+                binding = self._bindings.get(player)
+                if binding is None or not binding[2]():
+                    if remaining > 0:
+                        delays.append(remaining)
+                    continue
+                if self._recoveries:
+                    # Completion reschedules the shared read slot. Wake only
+                    # for real expiry while it is held, not every room/10ms.
+                    if remaining > 0:
+                        delays.append(remaining)
+                else:
+                    wait = max(self._renewal_due(player, remaining),
+                               self._retry_at.get(player, 0) - loop.time(),
+                               self._read_after - loop.time(), 0.01)
+                    delays.append(min(remaining, wait) if remaining > 0 else wait)
+                continue
             if remaining > 0 and (
                 player not in self._requested_refresh
                 or (player in self._mode_recovery and player in self._retry_delay
@@ -325,10 +370,10 @@ class AudioMetadataCoordinator:
         # A fresh explicit omission must not sit behind every room whose
         # ordinary content happens to expire together. All reads still share
         # the same ownership, spacing and per-player failure backoff.
-        for player in sorted(self._playing, key=lambda p: p not in self._requested_refresh):
+        for player in sorted(self._playing | self._paused, key=lambda p: p not in self._requested_refresh):
             self._mode_recovery_pending(player)
             remaining = self._remaining(player)
-            if remaining > 0 and player not in self._requested_refresh:
+            if self._renewal_due(player, remaining) > 0 and player not in self._requested_refresh:
                 continue
             obligation = self._mode_recovery.get(player)
             if (remaining > 0 and obligation is not None and player in self._retry_delay
@@ -360,21 +405,27 @@ class AudioMetadataCoordinator:
         self, player: int, binding: _RecoveryBinding, obligation: _ModeRecovery | None = None,
     ) -> None:
         """Read only, with host intent, receiver generation and sample fences."""
-        commands, intent, available = binding
+        commands, intent, available, context = binding
         generation = intent()
+        context_current, release_context = context() if context is not None else (lambda: True, lambda: None)
+        authenticated = obligation.authenticated if obligation is not None else commands.authentication_guard()
+        valid = True
 
         def current() -> bool:
+            nonlocal valid
             mode_current = obligation is None or (
                 self._mode_recovery.get(player) is obligation
                 and self._mode_recovery_pending(player)
             )
-            return bool(
-                mode_current and self._create_task is not None
+            valid = bool(
+                valid and context_current() and authenticated()
+                and mode_current and self._create_task is not None
                 and self._bindings.get(player) is binding
-                and player in self._playing
+                and player in self._playing | self._paused
                 and intent() == generation
                 and available()
             )
+            return valid
 
         try:
             # HA may eagerly run a background coroutine during create_task;
@@ -391,7 +442,8 @@ class AudioMetadataCoordinator:
             # a tight read loop or monopolise recovery for the other rooms.
             remaining = self._remaining(player)
             self._retry_at[player] = asyncio.get_running_loop().time() + (
-                remaining if remaining > 0 else _ACTIVE_SAMPLE_SECONDS
+                max(_READ_SPACING_SECONDS, self._renewal_due(player, remaining))
+                if remaining > 0 else _ACTIVE_SAMPLE_SECONDS
             )
         except AudioCommandError, TimeoutError, OSError, ValueError:
             # Fixed local backoff only; never retry or fall back to a media write.
@@ -399,6 +451,7 @@ class AudioMetadataCoordinator:
             self._retry_at[player] = asyncio.get_running_loop().time() + delay
             self._retry_delay[player] = min(delay * 2, _MAX_RETRY_SECONDS)
         finally:
+            release_context()
             self._recoveries.pop(player, None)
             self._schedule_check()
 
@@ -456,8 +509,44 @@ class AudioMetadataCoordinator:
 
         return unsubscribe
 
+    def async_add_observer(
+        self, player_id: int, observer: Callable[[AudioZoneMetadata | None], None]
+    ) -> Callable[[], None]:
+        """Observe ordered receiver rows/loss, not display expiry or permission.
+
+        A quiet interval is not a transition. Callers must still use fresh
+        get() and their own guards before issuing ordinary commands.
+        """
+        self._observers.setdefault(player_id, set()).add(observer)
+
+        def unsubscribe() -> None:
+            if observers := self._observers.get(player_id):
+                observers.discard(observer)
+                if not observers:
+                    del self._observers[player_id]
+
+        return unsubscribe
+
+    def _observe(self, row: AudioZoneMetadata | None) -> None:
+        """Publish the specific observation, including every same-player row."""
+        players = (row.player_id,) if row is not None else tuple(self._observers)
+        for player in players:
+            for observer in tuple(self._observers.get(player, ())):
+                try:
+                    observer(row)
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning(
+                        "Audioserver observation subscriber failed (%s)", type(err).__name__
+                    )
+
     def _on_update(self, updates: tuple[AudioZoneMetadata, ...]) -> None:
         """Notify affected players; an empty update invalidates every snapshot."""
+        # Event ownership consumes actual ordered observations, independently
+        # of coalesced ordinary publication and its freshness projection.
+        if not updates:
+            self._observe(None)
+        for row in updates:
+            self._observe(row)
         # Only exact opted-in mapped bindings qualify retention. This does not
         # alter content/permission freshness, source proof or recovery policy.
         if not updates:
@@ -480,6 +569,11 @@ class AudioMetadataCoordinator:
                     "feedback",
                     transport="audio_server",
                     player=row.player_id,
+                    source={
+                        "TuneIn": "tunein", "Loxone Radio": "loxoneradio",
+                        "Spotify": "spotify", "Local Library": "library",
+                        "Line-In": "linein", "AirPlay": "airplay",
+                    }.get(row.source),
                     content=row.audio_path,
                     parent=row.parent_id,
                     account=row.source_name,
@@ -499,6 +593,10 @@ class AudioMetadataCoordinator:
                     ),
                 )
         for row in updates:
+            if row.player_id in self._bindings and self._qualified_pause(row):
+                self._paused.add(row.player_id)
+            else:
+                self._paused.discard(row.player_id)
             self._stale.discard(row.player_id)
             owned = row.player_id in self._mode_recovery
             if not self._mode_recovery_pending(row.player_id, row):
@@ -509,6 +607,7 @@ class AudioMetadataCoordinator:
                 self._mode_recovery[row.player_id].observed_at = asyncio.get_running_loop().time()
         if not updates:
             self._requested_refresh.clear()
+            self._paused.clear()
             self._mode_recovery.clear()
         player_ids = (
             {row.player_id for row in updates} if updates else set(self._listeners)

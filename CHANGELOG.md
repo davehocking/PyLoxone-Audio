@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+Explicit announcement targets; source artwork; group/preset management; fixed-group playback and proportional volume; capability-based native UI integration; improved ownership and announcement observations. See [release notes](RELEASE-NOTES-0.2.0.md).
+
 ## 0.1.7
 
 - Matching library/adapter 0.1.7 and frontend r14.
@@ -28,4 +32,4 @@
 - Full-width group/member volume sliders with percentage and −/+ controls.
 - Original release: library 0.1.4, reference adapter 0.10.3.dev19 and frontend r12 on stock PyLoxone 0.10.3.
 
-[Current release notes](https://github.com/davehocking/PyLoxone-Audio/blob/main/RELEASE-NOTES-0.1.7.md). Earlier releases remain in Git history and GitHub Releases.
+[Current release notes](https://github.com/davehocking/PyLoxone-Audio/blob/main/RELEASE-NOTES-0.2.0.md). Earlier releases remain in Git history and GitHub Releases.

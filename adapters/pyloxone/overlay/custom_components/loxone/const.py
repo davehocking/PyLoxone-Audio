@@ -32,8 +32,6 @@ LOXONE_DEFAULT_PORT = 8080
 ERROR_VALUE = -1
 DEFAULT_PORT = 8080
 DEFAULT_VERIFY_SSL = True
-CONF_AUDIOSERVER_HOST = "audioserver_host"
-CONF_AUDIOSERVER_PLAYBACK = "audioserver_playback"
 DEFAULT_DELAY_SCENE = 3
 DEFAULT_IP = ""
 
@@ -68,13 +66,30 @@ DEFAULT_FORCE_UPDATE = False
 
 SUPPORT_SUN_AUTOMATION = 1024
 SUPPORT_QUICK_SHADE = 2048
+SUPPORT_SLIGHTLY_OPEN = 4096
 
 SERVICE_ENABLE_SUN_AUTOMATION = "enable_sun_automation"
 SERVICE_DISABLE_SUN_AUTOMATION = "disable_sun_automation"
 SERVICE_QUICK_SHADE = "quick_shade"
+SERVICE_WINDOW_SLIGHTLY_OPEN = "window_slightly_open"
 SERVICE_REFRESH_TOKEN = "refresh_token"
 
 CONF_HVAC_AUTO_MODE = "hvac_auto_mode"
+
+# How a single target temperature set on a room controller V2 in automatic
+# mode is sent to the Miniserver:
+# - comfort_offset: ``setComfortModeTemp`` (the previous behaviour, default).
+#   Adjusts the comfort temperature until the scheduled comfort period ends.
+# - manual_override: ``override/3/{until}/{temp}``, the manual override timer
+#   ("fixed setpoint") that third-party voice bridges such as 1Home use.
+CONF_IRC_SETPOINT_MODE = "irc_setpoint_mode"
+IRC_SETPOINT_COMFORT_OFFSET = "comfort_offset"
+IRC_SETPOINT_MANUAL_OVERRIDE = "manual_override"
+DEFAULT_IRC_SETPOINT_MODE = IRC_SETPOINT_COMFORT_OFFSET
+# Length of the manual override in hours. The Miniserver needs an end time
+# for the override to start, so the minimum is half an hour.
+CONF_IRC_OVERRIDE_HOURS = "irc_override_hours"
+DEFAULT_IRC_OVERRIDE_HOURS = 4
 
 STATE_ON = "on"
 STATE_OFF = "off"
@@ -98,3 +113,6 @@ cfmt description
 """
 
 cfmt = r"(%(?:(?:[-+0 #]{0,5})(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:h|l|ll|w|I|I32|I64)?[cCdiouxXeEfgGaAnpsSZ])|%%)"
+
+CONF_AUDIOSERVER_HOST = "audioserver_host"
+CONF_AUDIOSERVER_PLAYBACK = "audioserver_playback"

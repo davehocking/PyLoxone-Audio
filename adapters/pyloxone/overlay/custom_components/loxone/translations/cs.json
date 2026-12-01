@@ -1,17 +1,5 @@
 {
-  "services": {
-    "audio_group_volume": {
-      "name": "Nastavit hlasitost zvukové skupiny",
-      "description": "Upraví průměr potvrzené skupiny při zachování rozdílů mezi místnostmi. Běžné ovládání hlasitosti mění jen vlastní místnost.",
-      "fields": {"volume_percent": {"name": "Hlasitost skupiny"}}
-    }
-  },
   "entity": {
-    "switch": {
-      "audio_diagnostics": {
-        "name": "Diagnostika zvuku"
-      }
-    },
     "climate": {
       "room_controller_v2": {
         "state_attributes": {
@@ -20,6 +8,36 @@
               "schedule": "Časový plán",
               "paused_door_window": "Pozastaveno (Dveře/Okno)"
             }
+          },
+          "active_mode": {
+            "name": "Aktivní režim (Loxone)"
+          },
+          "active_state": {
+            "name": "Aktivní stav"
+          },
+          "co2": {
+            "name": "CO2"
+          },
+          "co2_target": {
+            "name": "Cílová hodnota CO2"
+          },
+          "current_mode": {
+            "name": "Aktuální režim"
+          },
+          "demand": {
+            "name": "Požadavek"
+          },
+          "is_overridden": {
+            "name": "Přepsáno"
+          },
+          "op_mode": {
+            "name": "Provozní režim"
+          },
+          "operating_mode": {
+            "name": "Provozní režim (Loxone)"
+          },
+          "override_until": {
+            "name": "Přepsáno do"
           }
         }
       }
@@ -48,6 +66,21 @@
           "unlocked": "Odemčeno"
         }
       }
+    },
+    "switch": {
+      "audio_diagnostics": {
+        "name": "Diagnostika zvuku"
+      }
+    }
+  },
+  "issues": {
+    "loxone_status": {
+      "title": "{title}",
+      "description": "{description}"
+    },
+    "loxone_device_status": {
+      "title": "{title}: {name}",
+      "description": "{description}"
     }
   },
   "config": {
@@ -76,6 +109,25 @@
     "error": {
       "invalid_audioserver_host": "Zadejte název hostitele nebo IP adresu Audioserveru bez portu, URL, cesty nebo přihlašovacích údajů.",
       "audioserver_playback_requires_host": "Před povolením play/pause přehrávače nastavte hostitele Audioserveru."
+    }
+  },
+  "selector": {
+    "irc_setpoint_mode": {
+      "options": {
+        "comfort_offset": "Úprava komfortní teploty (do konce komfortního období)",
+        "manual_override": "Ruční přepsání (pevná žádaná hodnota)"
+      }
+    }
+  },
+  "services": {
+    "audio_group_volume": {
+      "name": "Nastavit hlasitost zvukové skupiny",
+      "description": "Upraví průměr potvrzené skupiny při zachování rozdílů mezi místnostmi. Běžné ovládání hlasitosti mění jen vlastní místnost.",
+      "fields": {
+        "volume_percent": {
+          "name": "Hlasitost skupiny"
+        }
+      }
     }
   },
   "exceptions": {

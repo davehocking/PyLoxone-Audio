@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from pyloxone_audio.metadata import AudioMetadataCoordinator as NativeMetadataCoordinator
+from pyloxone_audio import AudioMetadataCoordinator as NativeMetadataCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
