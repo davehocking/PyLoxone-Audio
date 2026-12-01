@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Artists">
+  <title>Artists</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#353d43"/>
+      <stop offset="49%" stop-color="#2b3339"/>
+      <stop offset="100%" stop-color="#171e25"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="50%" cy="30%" r="74%">
+      <stop offset="0%" stop-color="#37414b" stop-opacity="0.17"/>
+      <stop offset="66%" stop-color="#37414b" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#37414b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile-clip"><rect x="13" y="13" width="230" height="230" rx="48"/></clipPath>
+  </defs>
+  <rect x="13" y="13" width="230" height="230" rx="48" fill="url(#tile)"/>
+  <g clip-path="url(#tile-clip)">
+    <rect x="13" y="13" width="230" height="230" fill="url(#ambient)"/>
+    <path d="M 13 61 Q 13 13 61 13 H 195 Q 243 13 243 61" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+  </g>
+  <g color="#e0e5ea" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="128" cy="103" r="23" /><path d="M79 185 C81 152 101 143 128 143 C155 143 175 152 177 185" />
+  </g>
+</svg>

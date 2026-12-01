@@ -367,6 +367,8 @@ class AudioGroupCoordinator:
         self._transport_before = None
         self._requests = set()
         self.revision = 0
+        self.observation = 0
+        self.volume_revision = 0
 
     def _watch_request(self, scope):
         """Latch published revocation before the first (including lock) await."""
@@ -405,6 +407,7 @@ class AudioGroupCoordinator:
     def observe(self, value):
         if self._closed:
             return
+        self.observation += 1
         snapshot = parse_group_snapshot(value, self.server_uuid, self.identities)
         if _group_signature(snapshot) != _group_signature(self.snapshot):
             self.revision += 1
@@ -466,6 +469,8 @@ class AudioGroupCoordinator:
             (g for g in self.snapshot.groups if target in g.players and g.kind == "dynamic"),
             None,
         ) if self.snapshot is not None else None
+        if initial_group is None and self.snapshot is not None:
+            initial_group = next((g for g in self.snapshot.groups if target in g.players and g.kind == 'static'), None)
         request_current = self._watch_request(
             frozenset(initial_group.players if initial_group and not room_only else (target,))
         )
@@ -484,13 +489,22 @@ class AudioGroupCoordinator:
                 ):
                     raise AudioCommandError("Native grouping state is unknown or superseded")
                 group = next((g for g in self.snapshot.groups if target in g.players and g.kind == "dynamic"), None)
+                if group is None:
+                    group = next((g for g in self.snapshot.groups if target in g.players and g.kind == 'static'), None)
                 if room_only:
                     players = (target,)
                 elif group is None or len(group.players) < 2:
                     raise AudioCommandError("Confirmed supported dynamic group required")
                 else:
                     players = group.players
-                scope = _plan_scope(self.snapshot, set(players), self.eligible())
+                if not room_only and any(
+                    other.kind != group.kind and set(other.players).intersection(players)
+                    for other in self.snapshot.groups
+                ):
+                    raise AudioCommandError('Combined fixed and temporary group controls are unsupported')
+                scope = frozenset(players)
+                if not scope <= self.eligible():
+                    raise AudioCommandError('Every control participant must be available')
                 self._conflict, self._scope, self._context = False, scope, context
                 acquired = True
                 self._transport_before = before
@@ -535,13 +549,14 @@ class AudioGroupCoordinator:
             self._tasks.discard(task)
 
     async def async_volume(self, target, percent, read, send, *, room_only=False, qualified=lambda: True):
-        """Serialize Miniserver volume sends; only actual room feedback confirms."""
+        """Accept dynamic-group commands; keep ordinary room feedback semantics."""
         from .native import AudioCommandError
 
         if type(percent) is not int or not 0 <= percent <= 100:
             raise ValueError("Integer volume percentage required")
         before = _group_signature(self.snapshot)
         group = next((g for g in self.snapshot.groups if g.kind == "dynamic" and target in g.players), None) if self.snapshot else None
+        native_group = group is not None and not room_only
         players = group.players if group is not None and not room_only else (target,)
         initial = {p: read(p) for p in players}
         mean = mean_volume_percent(list(initial.values()))
@@ -558,6 +573,14 @@ class AudioGroupCoordinator:
         # every initiating non-volume observer live while earlier work settles;
         # GROUP retains its original additive plan and stale-volume predicate.
         volume_armed = not room_only
+
+        def on_send():
+            nonlocal sent, volume_armed
+            sent = True
+            # The additive plan must still be current at its first dispatch.
+            # Once sent, passive/clamped/delayed levels are not an ACK gate.
+            if native_group:
+                volume_armed = False
 
         def current():
             nonlocal valid
@@ -585,11 +608,17 @@ class AudioGroupCoordinator:
                         raise AudioCommandError("Partial volume request superseded; no rollback")
                     if targets[player] == initial[player]:
                         continue
-                    # Each serial send/feedback pair retains the original8s
-                    # bound. Unrelated feedback cannot renew a stalled member.
+                    # Retain the serial command bound; group completion needs
+                    # native acceptance, never a broadcast from every speaker.
                     if not room_only:
                         deadline.reschedule(asyncio.get_running_loop().time() + self.timeout)
                     sent_targets[player] = targets[player]
+                    if native_group:
+                        await self.commands.async_room_volume(player, targets[player],
+                            is_current=current, on_send=on_send)
+                        if not current() or not self._current():
+                            raise AudioCommandError("Partial volume request superseded; no rollback")
+                        continue
                     sent = True
                     send(player, targets[player])
                     while True:
@@ -600,15 +629,87 @@ class AudioGroupCoordinator:
                             break
                         self._changed.clear()
                         await self._changed.wait()
+                if native_group:
+                    self.volume_revision += 1
                 completed = True
         except TimeoutError:
-            raise AudioCommandError("Volume feedback unconfirmed; partial sends not retried or undone") from None
+            message = "Group volume request timed out; partial sends not retried or undone" if native_group else "Volume feedback unconfirmed; partial sends not retried or undone"
+            raise AudioCommandError(message) from None
         finally:
             if sent and not completed:
                 # A volume write cannot change membership. Keep its failure
                 # truthful and revoke already-captured work, but do not poison
                 # authoritative topology (or invent room-volume feedback).
                 # Genuine topology/transport uncertainty is never cleared here.
+                self._generation += 1
+            if acquired:
+                self._scope = frozenset()
+                self._transport_before = None
+            self._requests.discard(current)
+            self._requests.discard(request_current)
+            self._tasks.discard(task)
+
+    async def async_fixed_volume(self, target, percent, read, *, qualified):
+        """Scale the captured room balance; native ACKs complete, state is passive."""
+        from .native import AudioCommandError
+
+        if type(percent) is not int or not 0 <= percent <= 100:
+            raise ValueError('Integer volume percentage required')
+        group = next((g for g in self.snapshot.groups if g.kind == 'static' and target in g.players), None) if self.snapshot else None
+        if group is None or any(g.kind == 'dynamic' and set(g.players) & set(group.players) for g in self.snapshot.groups):
+            raise AudioCommandError('An unambiguous complete fixed group is required')
+        players = group.players
+        initial = {p: read(p)[0] for p in players}
+        mean = mean_volume_percent(list(initial.values()))
+        if mean is None:
+            raise AudioCommandError('Every fixed room needs current volume feedback')
+        total = sum(initial.values())
+        if not total and percent:
+            raise AudioCommandError('Set an individual room level before scaling an all-zero group')
+        targets = (initial.copy() if not total or percent != 0 and percent == mean else
+                   {p: min(100, (2 * len(players) * percent * v + total) // (2 * total))
+                    for p, v in initial.items()})
+        before = _group_signature(self.snapshot)
+        request_current = self._watch_request(frozenset(players))
+        task = asyncio.current_task()
+        self._tasks.add(task)
+        valid, sent, completed, acquired = True, False, False, False
+        def current():
+            nonlocal valid
+            # The captured plan must remain current until first dispatch.
+            # Later passive/clamped/delayed broadcasts are not command ACKs.
+            valid = bool(valid and request_current() and qualified() and not self.uncertain
+                         and before == _group_signature(self.snapshot)
+                         and (sent or all(type(read(p)[0]) is int and read(p)[0] == initial[p] for p in players)))
+            return valid
+        self._requests.add(current)
+        def on_send():
+            nonlocal sent
+            sent = True
+        try:
+            async with asyncio.timeout(self.timeout) as deadline, self._lock:
+                if not current():
+                    raise AudioCommandError('Fixed volume request superseded')
+                self._scope, self._context, self._conflict = frozenset(players), self.context(), False
+                self._transport_before = before
+                acquired = True
+                def applicable():
+                    return current() and self._current()
+                for player in players:
+                    if not applicable():
+                        raise AudioCommandError('Fixed volume superseded; no retry or rollback')
+                    if targets[player] == initial[player]:
+                        continue
+                    deadline.reschedule(asyncio.get_running_loop().time() + self.timeout)
+                    await self.commands.async_room_volume(player, targets[player], is_current=applicable, on_send=on_send)
+                if not applicable():
+                    raise AudioCommandError('Fixed volume superseded; no retry or rollback')
+                self.volume_revision += 1
+                completed = True
+        except TimeoutError:
+            raise AudioCommandError('Fixed volume request timed out; no retry or rollback') from None
+        finally:
+            if sent and not completed:
                 self._generation += 1
             if acquired:
                 self._scope = frozenset()

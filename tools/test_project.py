@@ -111,7 +111,7 @@ def main() -> int:
     if (work/'result.xml').exists():
         for c in ET.parse(work/'result.xml').getroot().iter('testcase'):
             outcome=next((k for k in ['error','failure','skipped'] if c.find(k) is not None),'passed')
-            cases.append({'id':c.get('classname')+'::'+c.get('name'),'outcome':outcome})
+            cases.append({'id':(c.get('classname') or '<session>')+'::'+(c.get('name') or '<unnamed>'),'outcome':outcome})
     receipt={'suite':args.suite,'argv':cmd,'cwd':str(work),'library_root':str(lib),'host_base':str(args.host_base) if args.host_base else None,'assembled_host':str(host) if host else None,'exit_code':result.returncode,'inputs_unchanged':unchanged,'counts':dict(Counter(c['outcome'] for c in cases)),'cases':cases}
     (work/'result.json').write_text(json.dumps(receipt,indent=2)+'\n')
     print(json.dumps({k:v for k,v in receipt.items() if k!='cases'},indent=2))

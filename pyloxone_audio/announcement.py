@@ -49,10 +49,10 @@ async def async_send_prepared_announcement(  # noqa: PLR0913, PLR0915
         if not finished.done():
             finished.cancel()
 
-    def updated() -> None:
+    def updated(snapshot) -> None:
         nonlocal started, completed
-        snapshot = metadata.get(player_id)
-        if snapshot is None:
+        # A received bare row breaks continuity; quiet age-out does not.
+        if snapshot is None or not snapshot.has_observation:
             failed("Announcement event stream was lost; playback may have occurred; no replay was sent")
             return
         try:
@@ -80,7 +80,7 @@ async def async_send_prepared_announcement(  # noqa: PLR0913, PLR0915
         nonlocal dispatched
         dispatched = True
 
-    remove = metadata.async_add_listener(player_id, updated)
+    remove = metadata.async_add_observer(player_id, updated)
     fences[player_id] = release
     try:
         if not is_current():

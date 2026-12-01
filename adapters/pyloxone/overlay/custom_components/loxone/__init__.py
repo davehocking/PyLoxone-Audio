@@ -31,17 +31,19 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.setup import async_setup_component
 
 from .const import (ATTR_AREA_CREATE, ATTR_CODE, ATTR_COMMAND, ATTR_DEVICE,
-                    ATTR_UUID, ATTR_VALUE,
+                    ATTR_UUID, ATTR_VALUE, CONF_IRC_OVERRIDE_HOURS,
+                    CONF_IRC_SETPOINT_MODE,
                     CONF_LIGHTCONTROLLER_SUBCONTROLS_GEN, CONF_SCENE_GEN,
                     CONF_SCENE_GEN_DELAY, CONF_VERIFY_SSL, DEFAULT,
-                    DEFAULT_DELAY_SCENE, DEFAULT_PORT, DEFAULT_VERIFY_SSL,
+                    DEFAULT_DELAY_SCENE, DEFAULT_IRC_OVERRIDE_HOURS,
+                    DEFAULT_IRC_SETPOINT_MODE, DEFAULT_PORT, DEFAULT_VERIFY_SSL,
                     DOMAIN, DOMAIN_DEVICES, ERROR_VALUE, EVENT, LOXONE_PLATFORMS,
                     SECUREDSENDDOMAIN, SENDDOMAIN, SERVICE_REFRESH_TOKEN, cfmt)
 from .coordinator import LoxoneCoordinator
 from .helpers import get_miniserver_type
 from .miniserver import MiniServer, get_miniserver_from_hass
-from .pyloxone_api.connection import LoxoneConnection
-from .pyloxone_api.exceptions import (LoxoneAuthEscalatedError,
+from pyloxone_api.connection import LoxoneConnection
+from pyloxone_api.exceptions import (LoxoneAuthEscalatedError,
                                       LoxoneConnectionClosedOk,
                                       LoxoneConnectionError, LoxoneException,
                                       LoxoneOutOfServiceException,
@@ -111,6 +113,11 @@ async def _async_handle_refresh_token(hass: HomeAssistant, call) -> None:
 def connection_state_signal(entry_id: str) -> str:
     """Dispatcher signal sent when the entry's connection goes up or down."""
     return f"{DOMAIN}_connection_state_{entry_id}"
+
+
+def intercom_state_signal(entry_id: str) -> str:
+    """Dispatcher signal carrying Intercom Gen 2 state values of one entry."""
+    return f"{DOMAIN}_intercom_state_{entry_id}"
 
 
 def _async_listen_once_until_unload(
@@ -193,7 +200,7 @@ async def _async_handle_websocket_command(hass: HomeAssistant, call) -> None:
     """Handle websocket command services."""
     value = call.data.get(ATTR_VALUE, DEFAULT)
     coordinator, entity_uuid = _resolve_command_target(hass, call)
-    await coordinator.api.send_websocket_command(entity_uuid, value)
+    await coordinator.async_send_command(entity_uuid, value)
 
 
 async def _async_handle_secured_websocket_command(
@@ -215,6 +222,10 @@ async def _async_sync_areas_with_loxone(hass: HomeAssistant, data={}) -> None:
     ar_registry = ar.async_get(hass)
     for id, entry in er_registry.entities.items():
         if entry.platform == DOMAIN:
+            # Entities without an own name represent their device and location;
+            # HA does not support an entity-level area for them.
+            if entry.has_entity_name and not (entry.name or entry.original_name):
+                continue
             state = hass.states.get(entry.entity_id)
             if hasattr(state, "attributes") and "room" in state.attributes:
                 area = ar_registry.async_get_area_by_name(state.attributes["room"])
@@ -310,28 +321,26 @@ async def async_unload_entry(hass, config_entry):
                 )
         coordinator._listening_task = None
 
+        try:
+            await coordinator.async_cleanup()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Error closing connection: %s", err, exc_info=True)
+
+        hass.data[DOMAIN].pop(config_entry.entry_id, None)
+
     # Services are not removed here: the integration-wide ones are
     # registered once in ``async_setup`` and route per call, and the
     # cover entity services belong to the platform (HA manages them).
     # Removing them would break every other loaded Miniserver.
 
-    async def close_connections():
-        if coordinator is not None:
-            try:
-                await coordinator.async_cleanup()
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.warning("Error closing connection: %s", err, exc_info=True)
-
-    # Entity removal revokes and drains its requests. A reusable command session
-    # also owns awaited socket cleanup, so waiting for it BEFORE starting entity
-    # removal can hold those callers alive behind their own old context exit.
-    # Start both owners together and retain both until cleanup has completed.
-    _, unload_ok = await asyncio.gather(
-        close_connections(),
-        hass.config_entries.async_unload_platforms(config_entry, LOXONE_PLATFORMS),
+    # Unload
+    unload_ok = await hass.config_entries.async_unload_platforms(
+        config_entry, LOXONE_PLATFORMS
     )
-    if coordinator is not None:
-        hass.data[DOMAIN].pop(config_entry.entry_id, None)
+    if unload_ok:
+        from .audio_frontend import async_release
+
+        await async_release(hass, config_entry)
     return unload_ok
 
 
@@ -394,6 +403,16 @@ async def async_migrate_entry(hass, config_entry):
         version = 4
         _LOGGER.info("Migration to version %s successful", 4)
 
+    if version == 4:
+        # A stored token replaces the password, but only a token the library
+        # accepts: it must carry the ``binding`` written by the token store.
+        # Tokens from before 0.12 have none and are ignored, so their entry
+        # keeps the password until the first login succeeds.
+        if config_entry.data.get("token") and config_entry.data.get("binding"):
+            options.pop(CONF_PASSWORD, None)
+        version = 5
+        _LOGGER.info("Migration to version %s successful", 5)
+
     if version != old_version:
         hass.config_entries.async_update_entry(
             config_entry, options=options, version=version
@@ -414,10 +433,20 @@ async def async_set_options(hass, config_entry):
         CONF_LIGHTCONTROLLER_SUBCONTROLS_GEN: options_in.pop(
             CONF_LIGHTCONTROLLER_SUBCONTROLS_GEN, ""
         ),
+        CONF_IRC_SETPOINT_MODE: options_in.pop(
+            CONF_IRC_SETPOINT_MODE, DEFAULT_IRC_SETPOINT_MODE
+        ),
+        CONF_IRC_OVERRIDE_HOURS: options_in.pop(
+            CONF_IRC_OVERRIDE_HOURS, DEFAULT_IRC_OVERRIDE_HOURS
+        ),
     }
     hass.config_entries.async_update_entry(
         config_entry, data=config_entry.data, options=options
     )
+
+
+def _without_password(options) -> dict:
+    return {k: v for k, v in options.items() if k != CONF_PASSWORD}
 
 
 def _reload_on_options_change(config_entry: ConfigEntry):
@@ -429,10 +458,12 @@ def _reload_on_options_change(config_entry: ConfigEntry):
     written to ``data``), so only an options change triggers the reload.
     (``options_flow_reloads`` would do this too, but needs HA 2025.10.)
     """
-    options_at_setup = dict(config_entry.options)
+    options_at_setup = _without_password(config_entry.options)
 
     async def _listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-        if dict(entry.options) != options_at_setup:
+        # Dropping the password after the first login is not a change the
+        # user made; it must not restart the connection.
+        if _without_password(entry.options) != options_at_setup:
             _LOGGER.info("Loxone options changed; reloading %s", entry.title)
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
@@ -472,11 +503,35 @@ async def create_group_for_loxone_entities(hass, entities, name, object_id):
 
 
 async def async_setup_entry(hass, config_entry):
+    """Retire this entry's partial acquisitions on failed or cancelled setup."""
+    try:
+        return await _async_setup_entry(hass, config_entry)
+    except (Exception, asyncio.CancelledError):
+        if hass.data.get(DOMAIN, {}).get(config_entry.entry_id) is not None:
+            try:
+                await async_unload_entry(hass, config_entry)
+            except (Exception, asyncio.CancelledError) as cleanup_err:
+                _LOGGER.warning("Partial entry cleanup failed (%s)", type(cleanup_err).__name__)
+            finally:
+                hass.data.get(DOMAIN, {}).pop(config_entry.entry_id, None)
+        raise
+
+
+async def _async_setup_entry(hass, config_entry):
     if DOMAIN not in hass.data:
         hass.data[DOMAIN] = {}
 
     if not config_entry.options:
         await async_set_options(hass, config_entry)
+
+    # Without a stored token the password is the only way to log in, and
+    # it is not kept after the first login. Ask for it again.
+    if not config_entry.data.get("token") and not config_entry.options.get(
+        CONF_PASSWORD
+    ):
+        raise ConfigEntryAuthFailed(
+            "No stored Loxone token and no password; enter the credentials again"
+        )
 
     coordinator = LoxoneCoordinator(hass, config_entry)
     host = config_entry.options.get(CONF_HOST)
@@ -489,6 +544,11 @@ async def async_setup_entry(hass, config_entry):
 
     try:
         await coordinator.async_config_entry_first_refresh()
+    except asyncio.CancelledError:
+        # This local owner is not published in hass.data until refresh succeeds.
+        # The outer setup fallback cannot discover it yet.
+        await coordinator.async_cleanup()
+        raise
     except LoxoneServiceUnAvailableError as err:
         _LOGGER.warning(
             "Loxone Miniserver at %s is unavailable (service restarting?). Will retry automatically",
@@ -496,14 +556,16 @@ async def async_setup_entry(hass, config_entry):
         )
         raise ConfigEntryNotReady from err
     except LoxoneUnauthorisedError as err:
-        await coordinator.api.close()
+        if coordinator.api is not None:
+            await coordinator.api.close()
         # HA starts a reauth flow: the user can enter new credentials
         # instead of deleting and re-adding the integration.
         raise ConfigEntryAuthFailed(
             "Loxone Miniserver rejected the username or password"
         ) from err
     except OSError as err:
-        await coordinator.api.close()
+        if coordinator.api is not None:
+            await coordinator.api.close()
         _LOGGER.warning(
             "Network error connecting to Loxone Miniserver at %s: %s. Will retry automatically",
             host,
@@ -516,7 +578,8 @@ async def async_setup_entry(hass, config_entry):
         TimeoutError,
         ConnectionError,
     ) as err:
-        await coordinator.api.close()
+        if coordinator.api is not None:
+            await coordinator.api.close()
         _LOGGER.warning(
             "Could not connect to Loxone Miniserver at %s: %s. Will retry automatically",
             host,
@@ -524,7 +587,8 @@ async def async_setup_entry(hass, config_entry):
         )
         raise ConfigEntryNotReady from err
     except Exception as err:
-        await coordinator.api.close()
+        if coordinator.api is not None:
+            await coordinator.api.close()
         _LOGGER.warning(
             "Unexpected error connecting to Loxone Miniserver at %s: %s. Will retry automatically",
             host,
@@ -539,12 +603,42 @@ async def async_setup_entry(hass, config_entry):
 
     hass.data.setdefault(DOMAIN, {})[config_entry.entry_id] = coordinator
 
-    # Local opt-in evidence belongs to this existing entry, not another setup.
+    def _update_miniserver_device() -> None:
+        """Register the Miniserver itself as a device (firmware, serial
+        number, MAC, web interface) or bring that device up to date.
+
+        A registry problem (``ValueError`` for an invalid value,
+        ``HomeAssistantError`` for a collision with another device) must
+        not take the integration down.
+        """
+        try:
+            coordinator.miniserver.async_update_device_registry()
+        except (ValueError, HomeAssistantError) as err:
+            _LOGGER.warning("Could not update the Miniserver device: %s", err)
+
+    _update_miniserver_device()
+
+    # Optional evidence belongs to this entry; retain B's native device owner.
     from .audio_diagnostics import EntryAudioDiagnostics, async_diagnostic_dispatch
-    coordinator.audio_diagnostics = EntryAudioDiagnostics(
-        hass, config_entry, coordinator.miniserver.lox_config.json)
-    await coordinator.audio_diagnostics.async_start()
-    coordinator.api.audio_diagnostics = coordinator.audio_diagnostics
+    coordinator.audio_diagnostics = None
+    diagnostics = None
+    try:
+        diagnostics = EntryAudioDiagnostics(
+            hass, config_entry, coordinator.miniserver.lox_config.json)
+        # Entry cleanup must see this exact partial owner before startup yields.
+        coordinator.audio_diagnostics = diagnostics
+        await diagnostics.async_start()
+    except Exception as err:
+        _LOGGER.warning("Optional audio diagnostics unavailable (%s)", type(err).__name__)
+        if diagnostics is not None:
+            try:
+                await diagnostics.async_close()
+            except Exception as cleanup_err:
+                _LOGGER.warning("Partial audio diagnostics cleanup failed (%s)", type(cleanup_err).__name__)
+        coordinator.audio_diagnostics = None
+    else:
+        coordinator.audio_diagnostics = diagnostics
+
 
     # Config-entry platforms only. The extra ``async_load_platform``
     # per platform (with the ConfigEntry passed as ``hass_config``) ran
@@ -585,7 +679,10 @@ async def async_setup_entry(hass, config_entry):
             # First we delete the invalid token then try to reload
             hass.config_entries.async_update_entry(
                 config_entry,
+                # Merge, not replace: the public key pin and client uuid
+                # belong to the Miniserver and must survive a token reset.
                 data={
+                    **config_entry.data,
                     "token": "",
                     "hash_alg": "",
                     "valid_until": "",
@@ -611,7 +708,10 @@ async def async_setup_entry(hass, config_entry):
             )
             hass.config_entries.async_update_entry(
                 config_entry,
+                # Merge, not replace: the public key pin and client uuid
+                # belong to the Miniserver and must survive a token reset.
                 data={
+                    **config_entry.data,
                     "token": "",
                     "hash_alg": "",
                     "valid_until": "",
@@ -665,18 +765,28 @@ async def async_setup_entry(hass, config_entry):
             _schedule_reload(UNEXPECTED_FAILURE_RELOAD_DELAY)
 
     async def message_callback(message):
-        """Feed entry-owned native group state before the ordinary HA event bus."""
+        """Observe optional audio before the unchanged native event path."""
         if grouping := getattr(coordinator, "audio_grouping", None):
-            grouping.observe(message)
+            try:
+                grouping.observe(message)
+            except Exception as err:
+                _LOGGER.warning("Audio group observation failed (%s)", type(err).__name__)
         try:
             if coordinator.audio_diagnostics is not None and coordinator.audio_diagnostics.enabled:
                 coordinator.audio_diagnostics.miniserver_feedback(message)
         except Exception:
-            pass  # Optional evidence cannot interrupt the existing feedback path.
+            pass
         # Lazy %-args — this runs for every Miniserver event, so the dict
         # must not be stringified unless DEBUG is enabled. G004 already
         # bans the f-string variant; do not "simplify" it back.
         _LOGGER.debug("%s", message)
+        # #466: Intercom Gen 2 entities follow their states per config
+        # entry. Without an IntercomV2 control this is one empty check.
+        intercom_states = coordinator.update_intercom_states(message)
+        if intercom_states:
+            async_dispatcher_send(
+                hass, intercom_state_signal(config_entry.entry_id), intercom_states
+            )
         hass.bus.async_fire(EVENT, message)
 
     async def loxone_discovered(event):
@@ -851,9 +961,19 @@ async def async_setup_entry(hass, config_entry):
         the change would only be written with the next value update.
         """
         coordinator.connection_available = state == "connected"
+        if not coordinator.connection_available:
+            # Never show Intercom values of a session that is gone.
+            coordinator.intercom_state_values.clear()
         if grouping := getattr(coordinator, "audio_grouping", None):
-            grouping.connection_state(state)
+            try:
+                grouping.connection_state(state)
+            except Exception as err:
+                _LOGGER.warning("Audio group state observation failed (%s)", type(err).__name__)
         _LOGGER.debug("Loxone connection state: %s", state)
+        # A reconnect re-reads the structure file, e.g. after the Miniserver
+        # rebooted into a new firmware: let the device follow.
+        if state == "connected" and coordinator.refresh_miniserver():
+            _update_miniserver_device()
         # Every loaded LoxoneEntity of this entry rewrites its state (see
         # ``LoxoneEntity.async_added_to_hass``). Previously one
         # ``async_update_entity`` task was created per registry entry -
@@ -861,16 +981,8 @@ async def async_setup_entry(hass, config_entry):
         async_dispatcher_send(hass, connection_state_signal(config_entry.entry_id))
 
     async def stop_event(_):
-        token = coordinator.api.get_token_dict()
-        hass.config_entries.async_update_entry(
-            config_entry,
-            data={
-                **config_entry.data,  # preserve existing data
-                "token": token["token"],
-                "hash_alg": token["hash_alg"],
-                "valid_until": token["valid_until"],
-            },
-        )
+        # The token is saved by the token store on every login/refresh,
+        # so there is nothing to write here before closing.
         await coordinator.api.close()
 
     def _send_in_background(device_uuid, send) -> None:
@@ -914,14 +1026,17 @@ async def async_setup_entry(hass, config_entry):
                 if device_uuid is None:
                     device_uuid = DEFAULT
 
+                # Preserve the existing audio event's operation across HA's
+                # deferred entry task, before the supported API captures it.
+                # This is the owned source-A dispatch helper, not a new bus.
                 operation = event.data.get("_audio_diagnostic_operation")
-                send = (
-                    async_diagnostic_dispatch(
-                        coordinator.api.send_websocket_command, operation, device_uuid, value
+                if operation is not None and getattr(coordinator.audio_diagnostics, "enabled", False):
+                    from .audio_diagnostics import async_diagnostic_dispatch
+                    send = async_diagnostic_dispatch(
+                        coordinator.async_send_command, operation, device_uuid, value
                     )
-                    if operation is not None and coordinator.audio_diagnostics.enabled
-                    else coordinator.api.send_websocket_command(device_uuid, value)
-                )
+                else:
+                    send = coordinator.async_send_command(device_uuid, value)
                 _send_in_background(device_uuid, send)
 
             elif event.event_type == SECUREDSENDDOMAIN and isinstance(event.data, dict):
@@ -966,6 +1081,9 @@ async def async_setup_entry(hass, config_entry):
 
     await start_event()
 
+    from .audio_frontend import async_acquire
+
+    await async_acquire(hass, config_entry)
     return True
 
 

@@ -9,21 +9,36 @@ import sys
 from typing import TYPE_CHECKING
 import wave
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 
 from homeassistant.components import media_player, media_source
 from homeassistant.helpers import aiohttp_client
-from pyloxone_audio.announcement import async_send_prepared_announcement
+from homeassistant.util import dt as dt_util
+from pyloxone_audio import async_send_prepared_announcement
+from pyloxone_audio.report import async_group_report
 
-from .pyloxone_api.audioserver import AudioCommandError as AudioCommandError
+from pyloxone_audio import AudioCommandError as AudioCommandError
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from .audio import AudioMetadataCoordinator
-    from .pyloxone_api.audioserver import AudioServerCommands
+    from pyloxone_audio import AudioServerCommands
 
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 MAX_AUDIO_SECONDS = 120
+
+
+def report_allowed():
+    """Routine daily reports have no quiet-hours override via media extras."""
+    return 7 <= dt_util.utcnow().astimezone(ZoneInfo("Europe/London")).hour < 22
+
+
+async def async_send_group_report(hass, commands, metadata, members, data, duration, *, is_current, progress, repeat_scope=None):
+    """Reuse the shared native temporary-event transport and current HA session."""
+    await async_group_report(lambda: aiohttp_client.async_get_clientsession(hass), commands, metadata,
+                             members, data, duration, is_current=is_current, progress=progress,
+                             repeat_scope=repeat_scope)
 
 
 async def async_send_announcement(  # noqa: PLR0913 - existing host signature
@@ -49,6 +64,8 @@ async def async_prepare_announcement(
     hass: HomeAssistant,
     media_id: str,
     entity_id: str,
+    *,
+    report: bool = False,
 ) -> tuple[bytes, float]:
     """Resolve HA-selected media without replacing its provider, voice or options."""
     async with asyncio.timeout(45):
@@ -80,15 +97,16 @@ async def async_prepare_announcement(
                 if len(data) > MAX_AUDIO_BYTES:
                     message = "Announcement audio is too large"
                     raise ValueError(message)
-        return await async_announcement_wav(hass, bytes(data))
+        return await async_announcement_wav(hass, bytes(data), report=report)
 
 
-async def async_announcement_wav(hass: HomeAssistant, data: bytes) -> tuple[bytes, float]:
+async def async_announcement_wav(hass: HomeAssistant, data: bytes, *, report: bool = False) -> tuple[bytes, float]:
     """Decode bounded audio to a valid mono PCM WAV without files or network IO."""
     if not isinstance(data, bytes) or not 0 < len(data) <= MAX_AUDIO_BYTES:
         message = "Announcement audio is empty or too large"
         raise ValueError(message)
     binary = getattr(hass.data.get("ffmpeg"), "binary", "ffmpeg")
+    max_seconds = 600 if report else MAX_AUDIO_SECONDS
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-c",
@@ -124,7 +142,7 @@ async def async_announcement_wav(hass: HomeAssistant, data: bytes) -> tuple[byte
         "-c:a",
         "pcm_s16le",
         "-t",
-        str(MAX_AUDIO_SECONDS + 1),
+        str(max_seconds + 1),
         "-f",
         "s16le",
         "pipe:1",
@@ -139,8 +157,8 @@ async def async_announcement_wav(hass: HomeAssistant, data: bytes) -> tuple[byte
         if process.returncode is None:
             process.kill()
             await process.wait()
-    if process.returncode != 0 or not pcm or len(pcm) % 2 or len(pcm) > MAX_AUDIO_SECONDS * 48000:
-        message = "Announcement audio cannot be decoded or exceeds two minutes"
+    if process.returncode != 0 or not pcm or len(pcm) % 2 or len(pcm) > max_seconds * 48000:
+        message = "Announcement audio cannot be decoded or exceeds the duration bound"
         raise ValueError(message)
     output = io.BytesIO()
     with wave.open(output, "wb") as audio:

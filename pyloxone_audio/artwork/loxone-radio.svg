@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Loxone Radio">
+  <title>Loxone Radio</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#263d42"/>
+      <stop offset="49%" stop-color="#263239"/>
+      <stop offset="100%" stop-color="#171e25"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="50%" cy="30%" r="74%">
+      <stop offset="0%" stop-color="#215a33" stop-opacity="0.64"/>
+      <stop offset="66%" stop-color="#215a33" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#215a33" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile-clip"><rect x="13" y="13" width="230" height="230" rx="48"/></clipPath>
+  </defs>
+  <rect x="13" y="13" width="230" height="230" rx="48" fill="url(#tile)"/>
+  <g clip-path="url(#tile-clip)">
+    <rect x="13" y="13" width="230" height="230" fill="url(#ambient)"/>
+    <path d="M 13 61 Q 13 13 61 13 H 195 Q 243 13 243 61" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+  </g>
+  <g color="#8add85" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M72 124 L128 78 L184 124 V187 H72 Z" /><line x1="90" y1="174" x2="90" y2="159" /><line x1="101" y1="174" x2="101" y2="149" /><line x1="112" y1="174" x2="112" y2="140" /><line x1="123" y1="174" x2="123" y2="156" /><circle cx="153" cy="159" r="19" /><path d="M153 159 L163 145" /><path d="M153 140 A19 19 0 0 1 171 152" />
+  </g>
+</svg>

@@ -11,8 +11,9 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass, replace
+from importlib.resources import files
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from aiohttp import ClientError
 from .models import MediaNode as BrowseMedia, SearchResult as SearchMedia, MediaKind as MediaClass
@@ -27,23 +28,47 @@ if TYPE_CHECKING:
 
 _RADIO = "pyloxone-audio:radio"
 _INPUTS = "pyloxone-audio:inputs"
-_LINE_IN_ARTWORK = "pyloxone-artwork:line-in"
-_LIBRARY_ARTWORK = "pyloxone-artwork:library"
-BROWSE_ARTWORK = {
-    _LINE_IN_ARTWORK: (
-        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">'
-        b'<rect width="160" height="160" rx="20" fill="#183341"/>'
-        b'<g transform="rotate(40 80 80)" fill="#d8f4ff"><rect x="70" y="17" width="20" height="65" rx="6"/>'
-        b'<path d="M66 85h28v25a14 14 0 0 1-28 0z"/><path d="M76 115h8v30h-8z"/></g>'
-        b'<path d="m99 34 13 11m-22 0 13 11" stroke="#183341" stroke-width="5"/></svg>'
-    ),
-    _LIBRARY_ARTWORK: (
-        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">'
-        b'<rect width="160" height="160" rx="20" fill="#183b34"/>'
-        b'<path d="M24 45h43l13 14h56v65H24z" fill="#90d5ba"/>'
-        b'<path d="M91 72v33a9 9 0 1 1-6-9V78l27-6v26a9 9 0 1 1-6-9V68z" fill="#183b34"/></svg>'
-    ),
+_LINE_IN_ARTWORK = "pyloxone-artwork:line-in:v2"
+_LIBRARY_ARTWORK = "pyloxone-artwork:library:v2"
+_NAVIGATION_ALIASES = {key + suffix: key for key in (_FAVOURITES, _RADIO, _INPUTS) for suffix in (":icons-v2", ":icons-cfc5f1b5")}
+_NAVIGATION_ARTWORK = {
+    _FAVOURITES: "pyloxone-artwork:favourites:v2",
+    _RADIO: "pyloxone-artwork:radio:v2",
+    _INPUTS: _LINE_IN_ARTWORK,
 }
+# Exact owner-supplied assets; identifiers preserve the installed922 mapping.
+_OWNER_ICON_NAMES = ('room-favourites', 'radio', 'loxone-radio', 'local-library', 'spotify', 'line-in', 'playlists', 'artists', 'albums', 'liked-songs', 'podcasts', 'popular-playlists', 'new-releases', 'genres-and-moods', 'my-playlists', 'public-playlists', 'other-playlists', 'folder', 'track-song', 'radio-station', 'podcast-episode', 'more-items')
+_OWNER_ICON_SVGS = {name: files("pyloxone_audio").joinpath("artwork", name + ".svg").read_bytes() for name in _OWNER_ICON_NAMES}
+_OWNER_ICON_IDS = {name: "pyloxone-artwork:owner:" + name + ":cfc5f1b5" for name in _OWNER_ICON_SVGS}
+BROWSE_ARTWORK = {_OWNER_ICON_IDS[name]: image for name, image in _OWNER_ICON_SVGS.items()}
+BROWSE_ARTWORK.update({
+    _NAVIGATION_ARTWORK[_FAVOURITES]: _OWNER_ICON_SVGS['room-favourites'],
+    _NAVIGATION_ARTWORK[_RADIO]: _OWNER_ICON_SVGS['radio'],
+    "pyloxone-artwork:loxoneradio:v2": _OWNER_ICON_SVGS['loxone-radio'],
+    _LIBRARY_ARTWORK: _OWNER_ICON_SVGS['local-library'],
+    "pyloxone-artwork:spotify:v2": _OWNER_ICON_SVGS['spotify'],
+    _LINE_IN_ARTWORK: _OWNER_ICON_SVGS['line-in'],
+})
+# The native channel tile is2:3 with cover-fit. Keep the original supplied
+# resource exact, and centre its unchanged SVG body in a transparent envelope.
+_RADIO_STATION_FIT = _OWNER_ICON_IDS["radio-station"] + ":portrait-v1"
+BROWSE_ARTWORK[_RADIO_STATION_FIT] = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="384" viewBox="0 -64 256 384">'
+    + _OWNER_ICON_SVGS["radio-station"].partition(b"?>")[2]
+    + b"</svg>"
+)
+# Native grid directory thumbnails have an8 CSS-pixel inset. Input CHANNELs
+# do not; fit the unchanged owner SVG in an isolated responsive envelope.
+# The stock native medium list graphic is56px and must remain unpadded.
+LINE_IN_FIT_ARTWORK = _OWNER_ICON_IDS["line-in"] + ":native-inset-v1"
+BROWSE_ARTWORK[LINE_IN_FIT_ARTWORK] = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">'
+    b'<style>.fit{transform-origin:50% 50%;'
+    b'transform:scale(calc(1 - clamp(0px,calc(100vw - 56px),16px) / 100vw))}</style>'
+    b'<g class="fit"><svg width="100%" height="100%" viewBox="0 0 256 256">'
+    + _OWNER_ICON_SVGS["line-in"].partition(b"?>")[2]
+    + b"</svg></g></svg>"
+)
 _MAX_INPUTS = 128
 _NATIVE_LINE_IN = 6
 _NATIVE_PLAYLIST = 11
@@ -56,6 +81,20 @@ _MAX_SEARCH_ITEMS = 1000
 _MAX_COVER_URL_LENGTH = 4096
 _CONTROL_CHAR_BOUNDARY = 32
 _MAX_RECENT_ITEMS = 256
+_SPOTIFY_CATEGORIES = (
+    ("Playlists", "3", "playlist"),
+    ("Artists", "6", "artist"),
+    ("Albums", "5", "album"),
+    ("Liked songs", "4", "track"),
+    ("Podcasts", "7", "podcast"),
+    ("Popular playlists", "0", "playlist"),
+    ("New releases", "1", "album"),
+    ("Genres & Moods", "2", "genre"),
+)
+_PLAYLIST_VIEWS = (
+    ("My Playlists", "Your playlists"),
+    ("Public Playlists", "Public playlists"),
+)
 _LOGGER = logging.getLogger(__name__)
 _CATEGORIES = {
     "local": ("track", "album", "artist", "playlist", "folder"),
@@ -76,6 +115,11 @@ class CatalogueTarget(RadioTarget):
     parent_path: str | None = None
     parent_index: int | None = None
     return_session: AudioZoneMetadata | None = None
+    playlist_view: str | None = None
+    playlist_total: int | None = None
+    playlist_remainder: tuple[CatalogueTarget, ...] = ()
+    playlist_remainder_offset: int | None = None
+    artwork_alternative: str | None = None
 
 
 @dataclass(frozen=True)
@@ -87,15 +131,43 @@ class ConfiguredSource:
     input_id: str = ""
 
 
-def _cover_url(row: dict) -> str | None:
+def _spotify_browse_label(account: dict) -> str:
+    """Use bounded display metadata only; never substitute it for account ID."""
+    for field in ("user", "name"):
+        value = account.get(field)
+        if (
+            isinstance(value, str) and value.strip() and len(value) <= 256
+            and not any(ord(c) < 32 or ord(c) == 127 for c in value)
+            and value.strip().casefold() != "spotify"
+        ):
+            return value.strip()
+    return account["id"]
+
+
+def _private_reference(value: object) -> bool:
+    """Reject identifiable private segments without changing any native identity."""
+    if not isinstance(value, str):
+        return False
+    for _ in range(8):
+        if ".private" in re.split(r"[/\\\\:]", value):
+            return True
+        decoded = unquote(value)
+        if decoded == value:
+            return False
+        value = decoded
+    return True  # Excessively nested escaping is not a traversable public target.
+
+
+def _cover_url(row: dict, *, full: bool = False) -> str | None:
     """Keep supplied HTTP artwork, never active/data/credential-bearing URLs."""
-    for field in ("thumbnail", "coverurl"):
+    for field in (("coverurl", "thumbnail") if full else ("thumbnail", "coverurl")):
         value = row.get(field)
         if (
             not isinstance(value, str)
             or not value
             or len(value) > _MAX_COVER_URL_LENGTH
-            or any(ord(c) < _CONTROL_CHAR_BOUNDARY for c in value)
+            or any(ord(c) <= _CONTROL_CHAR_BOUNDARY or ord(c) == 127 for c in value)
+            or "\\" in value or value.startswith("//") or _private_reference(value)
         ):
             continue
         try:
@@ -157,6 +229,7 @@ class AudioCatalogue(RadioCatalogue):
         self._source_choice_versions: dict[str, int] = {}
         self._source_accounts: list[dict] = []
         self._source_inputs: tuple[CatalogueTarget, ...] = ()
+        self._source_inputs_generation = 0
         self.source_sessions: dict[ConfiguredSource, AudioZoneMetadata] = {}
         self._unavailable_source_sessions: set[ConfiguredSource] = set()
         self._session_labels: dict[str, ConfiguredSource] = {}
@@ -343,6 +416,7 @@ class AudioCatalogue(RadioCatalogue):
             if old_identity in known and new_identity is not None and new_identity != old_identity:
                 self._unavailable_source_sessions.add(new_identity)
         self._source_accounts, self._source_inputs = accounts, inputs
+        self._source_inputs_generation = generation
         self.source_inventory_complete = complete
         self.source_descriptors = dict(sorted(
             descriptors.items(), key=lambda item: (item[1].service == "linein", item[0])
@@ -684,10 +758,14 @@ class AudioCatalogue(RadioCatalogue):
         if isinstance(target, CatalogueTarget):
             item.thumbnail = self._artwork(target)
             item.can_play = target.kind in ("station", "item", "input") or target.is_context
-            item.can_expand = target.kind in ("folder", "search_group")
-            item.can_search = target.kind == "folder"
+            item.can_expand = target.kind in ("folder", "search_group", "spotify_root")
+            item.can_search = target.kind in ("folder", "spotify_root")
             if target.service in ("library", "spotify", "playlist"):
                 item.media_class = MediaClass.PLAYLIST if target.service == "playlist" else self._item_class(target)
+                if target.service == "spotify" and target.kind == "folder" and not target.audio_path:
+                    item.children_media_class = next(
+                        (MediaClass(kind) for _, folder, kind in _SPOTIFY_CATEGORIES if folder == target.folder), None
+                    )
             elif target.kind == "input":
                 item.media_class = MediaClass.CHANNEL
             if target.kind == "search_group":
@@ -704,25 +782,97 @@ class AudioCatalogue(RadioCatalogue):
                 item.search_media_classes.extend(
                     [MediaClass.PODCAST, MediaClass.EPISODE] if target.service == "spotify" else [MediaClass.DIRECTORY]
                 )
+            if target.playlist_view is not None:
+                item.can_search = False
+                item.search_media_classes = None
         return item
 
     @staticmethod
     def _artwork(target: CatalogueTarget) -> str | None:
-        """Prefer real covers; never invent album art when a folder has none."""
+        """Owner navigation artwork, retaining every supplied genuine cover."""
         if target.thumbnail:
             return target.thumbnail
+        if target.kind == "folder" and target.offset > 0:
+            return _OWNER_ICON_IDS["more-items"]
+        if target.kind == "spotify_root":
+            return _OWNER_ICON_IDS["spotify"]
+        if target.service == "loxoneradio" and target.folder == "start" and not target.audio_path:
+            return _OWNER_ICON_IDS["loxone-radio"]
         if target.service == "linein":
-            return _LINE_IN_ARTWORK
-        if target.service in ("library", "playlist"):
-            return _LIBRARY_ARTWORK
-        return None
+            return LINE_IN_FIT_ARTWORK if target.kind == "input" else _OWNER_ICON_IDS["line-in"]
+        if target.playlist_view is not None:
+            view = {"Your playlists": "my-playlists", "Public playlists": "public-playlists"}.get(target.playlist_view)
+            if view is not None:
+                return _OWNER_ICON_IDS[view]
+        if target.service == "spotify" and target.kind == "folder" and not target.audio_path:
+            category = {"3": "playlists", "6": "artists", "5": "albums", "4": "liked-songs", "7": "podcasts", "0": "popular-playlists", "1": "new-releases", "2": "genres-and-moods"}.get(target.folder)
+            if category is not None:
+                return _OWNER_ICON_IDS[category]
+        if target.service == "library" and target.folder == "0" and not target.audio_path:
+            return _OWNER_ICON_IDS["local-library"]
+        fallback = {
+            MediaClass.ALBUM: "albums", MediaClass.ARTIST: "artists",
+            MediaClass.PLAYLIST: "playlists", MediaClass.TRACK: "track-song",
+            MediaClass.PODCAST: "podcasts", MediaClass.EPISODE: "podcast-episode",
+            MediaClass.CHANNEL: "radio-station", MediaClass.GENRE: "genres-and-moods",
+        }.get(AudioCatalogue._item_class(target), "folder")
+        return _RADIO_STATION_FIT if fallback == "radio-station" else _OWNER_ICON_IDS[fallback]
 
-    def artwork(self, content_id: str) -> str | None:
+    def artwork(self, content_id: str, *, fallback: bool = False) -> str | None:
         """Resolve existing room-local media IDs, not caller supplied URLs."""
-        if content_id == _INPUTS:
-            return _LINE_IN_ARTWORK
+        navigation = _NAVIGATION_ALIASES.get(content_id, content_id)
+        if navigation in _NAVIGATION_ARTWORK:
+            return _NAVIGATION_ARTWORK[navigation]
         target = self.resolve(content_id)
+        if isinstance(target, CatalogueTarget) and fallback:
+            target = replace(target, thumbnail=None, artwork_alternative=None)
         return self._artwork(target) if isinstance(target, CatalogueTarget) else None
+
+    async def async_artwork_candidates(self, content_id: str) -> tuple[str, ...]:
+        """One correlated complete leaf page; no registration, recursion or play."""
+        target = self.resolve(content_id)
+        if not isinstance(target, CatalogueTarget):
+            return ()
+        if target.thumbnail:
+            return tuple(dict.fromkeys(value for value in (target.thumbnail, target.artwork_alternative) if value))
+        if (
+            target.service != "library" or target.account != "nouser"
+            or target.kind != "folder" or target.offset != 0
+            or not target.is_context or target.folder != target.audio_path
+            or not target.audio_path.startswith("library:local:")
+            or self._item_class(target) not in (MediaClass.ALBUM, MediaClass.DIRECTORY)
+        ):
+            return ()
+        page = self._page(await self.commands.async_media_folder(
+            "library", target.account, target.folder, 0,
+        ), 0)
+        rows = page["items"]
+        if page.get("id", target.folder) != target.folder or not rows or len(rows) != page["totalitems"]:
+            return ()
+        covers, albums, seen = set(), set(), set()
+        all_covered = True
+        for row in rows:
+            child = self._parse_source_item(row, "library", target.account)
+            if (
+                child is None or child.kind != "item" or child.service != "library"
+                or self._item_class(child) != MediaClass.TRACK
+                or child.folder != child.audio_path or child.folder in seen
+                or ("album" in row and not isinstance(row["album"], str))
+                or any(row.get(key, target.folder) != target.folder for key in ("parentpath", "parentid"))
+            ):
+                return ()
+            seen.add(child.folder)
+            albums.add(row.get("album") if isinstance(row.get("album"), str) else None)
+            if child.thumbnail:
+                covers.add(child.thumbnail)
+            else:
+                all_covered = False
+        if len(covers) != 1 or len(albums - {None, ""}) > 1:
+            return ()
+        album_qualified = len(albums) == 1 and bool(next(iter(albums)))
+        if self._item_class(target) == MediaClass.ALBUM or all_covered or album_qualified:
+            return tuple(covers)
+        return ()
 
     @staticmethod
     def _item_class(target: RadioTarget) -> MediaClass:
@@ -736,6 +886,7 @@ class AudioCatalogue(RadioCatalogue):
             "playlist": MediaClass.PLAYLIST,
             "show": MediaClass.PODCAST,
             "episode": MediaClass.EPISODE,
+            "category": MediaClass.GENRE,
         }.get(kind, MediaClass.DIRECTORY)
 
     def _group_spotify(self, children: list[BrowseMedia]) -> list[BrowseMedia]:
@@ -744,7 +895,7 @@ class AudioCatalogue(RadioCatalogue):
             MediaClass.TRACK: "Tracks",
             MediaClass.ALBUM: "Albums",
             MediaClass.ARTIST: "Artists",
-            MediaClass.PLAYLIST: "Other playlists",
+            MediaClass.PLAYLIST: "Public playlists",
             MediaClass.PODCAST: "Podcasts",
             MediaClass.EPISODE: "Episodes",
         }
@@ -779,6 +930,7 @@ class AudioCatalogue(RadioCatalogue):
 
     async def async_browse(self, content_id: str | None = None) -> BrowseMedia:  # noqa: PLR0911 - native source dispatch
         """Browse native catalogues; all selections remain deliberate play actions."""
+        content_id = _NAVIGATION_ALIASES.get(content_id, content_id)
         if content_id == _FAVOURITES:
             return await super().async_browse(content_id)
         if content_id in (None, "", _ROOT):
@@ -789,18 +941,33 @@ class AudioCatalogue(RadioCatalogue):
                     self._item(CatalogueTarget("folder", "Local Library", "library", "0")),
                 ]
             )
-            for account in await self._accounts():
-                label = _text(account.get("name") or account["id"], 256)
+            accounts = await self._accounts()
+            if len({account["id"] for account in accounts}) != len(accounts):
+                raise ValueError("Spotify Browse account identity is ambiguous")
+            for account in accounts:
+                label = _spotify_browse_label(account)
+                if len(accounts) > 1:
+                    label += " · " + account["id"]
                 children.append(
                     self._item(
-                        CatalogueTarget("folder", "Spotify · " + label, "spotify", "start", account=account["id"])
+                        CatalogueTarget("spotify_root", "Spotify · " + label, "spotify", account=account["id"])
                     )
                 )
-            inputs = self._directory(_INPUTS, "Line-In", [])
+            if (self.source_inventory_complete
+                    and self._source_inputs_generation == self._source_refresh_generation
+                    and len(self._source_inputs) == 1):
+                inputs = self._item(self._source_inputs[0])
+                inputs.title = "Line-In"
+            else:
+                inputs = self._directory(_INPUTS, "Line-In", [])
             inputs.thumbnail = _LINE_IN_ARTWORK
             inputs.can_search = False
             inputs.search_media_classes = None
             children.append(inputs)
+            for child in children:
+                if child.media_content_id in _NAVIGATION_ARTWORK:
+                    child.thumbnail = _NAVIGATION_ARTWORK[child.media_content_id]
+                    child.media_content_id += ":icons-cfc5f1b5"
             result = self._directory(_ROOT, "Audio sources", children)
             result.search_media_classes = [
                 MediaClass.TRACK,
@@ -833,12 +1000,26 @@ class AudioCatalogue(RadioCatalogue):
             result.can_search = False
             result.search_media_classes = None
             return result
-        if target.kind != "folder":
+        if target.kind not in ("folder", "spotify_root"):
             msg = "Only discovered catalogue folders can be expanded"
             raise ValueError(msg)
-        if target.service == "spotify" and target.account not in [a["id"] for a in await self._accounts()]:
+        if target.service == "spotify" and sum(a["id"] == target.account for a in await self._accounts()) != 1:
             msg = "The linked Spotify account changed; browse again"
             raise ValueError(msg)
+        if target.kind == "spotify_root":
+            result = self._directory(content_id, target.label, [
+                self._item(CatalogueTarget("folder", label, "spotify", folder, account=target.account))
+                for label, folder, _ in _SPOTIFY_CATEGORIES
+            ])
+            result.search_media_classes = self._item(target).search_media_classes
+            return result
+        if target.service == "spotify" and target.folder == "3" and not target.audio_path:
+            if target.playlist_view is None:
+                return self._directory(content_id, target.label, [
+                    self._item(replace(target, label=label, playlist_view=view))
+                    for label, view in _PLAYLIST_VIEWS
+                ])
+            return await self._async_playlist_view(content_id, target)
         payload = await self.commands.async_media_folder(target.service, target.account, target.folder, target.offset)
         library_root = target.service == "library" and target.folder == "0"
         page = self._page(payload, target.offset, library_root=library_root)
@@ -848,8 +1029,6 @@ class AudioCatalogue(RadioCatalogue):
             if (item := self._parse_source_item(row, target.service, target.account)) is not None
         ]
         next_offset = target.offset + len(page["items"])
-        if target.service == "spotify" and target.folder == "3":
-            children = self._group_spotify(children)
         if target.service == "spotify" and target.folder == "start" and target.offset == 0:
             # Installed vendor SpotifyFolder.MyPlaylists is the literal native "3".
             # Saved includes followed playlists; ownership remains separate below.
@@ -861,6 +1040,58 @@ class AudioCatalogue(RadioCatalogue):
         result = self._directory(content_id, target.label, children)
         result.can_play = target.is_context
         result.search_media_classes = self._item(target).search_media_classes
+        result.children_media_class = self._item(target).children_media_class
+        return result
+
+    async def _async_playlist_view(self, content_id: str, target: CatalogueTarget) -> BrowseMedia:
+        """Bounded raw-page filtering, not a complete inventory snapshot.
+
+        Totals detect observable list changes, not same-count native reorders.
+        Duplicate native rows remain rows; our filtering does not multiply them.
+        """
+        # Keep the native /offset/50 cursor intact. An opaque room-local More
+        # target carries at most49 already validated matching overflow rows.
+        # Revalidate the remainder's producing page when it alone fills18 or
+        # native EOF is already known. Do not invent an extra EOF query.
+        limit = 18 if target.playlist_view == "Your playlists" else None
+        offset, total = target.offset, target.playlist_total
+        selected = list(target.playlist_remainder)
+        remainder_offset = target.playlist_remainder_offset
+        async with asyncio.timeout(10):
+            for _ in range(4):
+                validation_only = bool(selected) and limit is not None and (
+                    len(selected) >= limit or (total is not None and offset >= total)
+                )
+                cursor = remainder_offset if validation_only else offset
+                page = self._page(await self.commands.async_media_folder(
+                    "spotify", target.account, "3", cursor,
+                ), cursor)
+                if total is not None and total != page["totalitems"]:
+                    raise ValueError("Playlist collection changed; browse again")
+                total = page["totalitems"]
+                # Validate EVERY row before applying the view filter.
+                parsed = [self._parse_source_item(row, "spotify", target.account) for row in page["items"]]
+                if validation_only:
+                    break
+                selected.extend(item for item in parsed if item is not None and item.playlist_group == target.playlist_view)
+                remainder_offset = cursor
+                offset += len(page["items"])
+                if (len(selected) >= limit if limit is not None else bool(selected)) or offset >= total:
+                    break
+            if sum(a["id"] == target.account for a in await self._accounts()) != 1:
+                raise ValueError("The linked Spotify account changed; browse again")
+        remainder = tuple(selected[limit:]) if limit is not None else ()
+        children = [self._item(item) for item in (selected[:limit] if limit is not None else selected)]
+        if remainder or offset < total:
+            children.append(self._item(replace(
+                target, label="More items…", offset=offset, playlist_total=total, playlist_remainder=remainder,
+                playlist_remainder_offset=remainder_offset if remainder else None,
+            )))
+        label = next(label for label, view in _PLAYLIST_VIEWS if view == target.playlist_view)
+        result = self._directory(content_id, label, children)
+        result.can_search = False
+        result.search_media_classes = None
+        result.children_media_class = MediaClass.PLAYLIST
         return result
 
     @staticmethod
@@ -896,7 +1127,9 @@ class AudioCatalogue(RadioCatalogue):
         if not isinstance(row, dict) or type(row.get("type")) is not int:
             msg = "Native catalogue contains an invalid item"
             raise ValueError(msg)
-        if row.get("name") == ".private":
+        if row.get("name") == ".private" or (service == "library" and any(
+            _private_reference(row.get(key)) for key in ("name", "id", "audiopath")
+        )):
             return None
         if service == "loxoneradio":
             result = RadioCatalogue._parse_item(row, service)  # noqa: SLF001 - shared inherited boundary
@@ -920,16 +1153,25 @@ class AudioCatalogue(RadioCatalogue):
         identifier = _text(row.get("id"))
         path = _text(row.get("audiopath") or identifier)
         if service == "spotify":
-            prefix = "spotify@" + account + ":"
-            identities = (identifier, path)
-            if any(not value.startswith((prefix, "spotify:")) for value in identities):
-                msg = "Spotify result does not belong to the selected account"
-                raise ValueError(msg)
-            if identifier.removeprefix(prefix).removeprefix("spotify:") != path.removeprefix(prefix).removeprefix(
-                "spotify:"
-            ):
-                message = "Spotify command and observation identity disagree"
-                raise ValueError(message)
+            # Native genre rows are read-only folders, not Spotify playback URIs.
+            # The shipped client uses the unchanged category ID as its browse path.
+            native_category = (
+                kind == 1
+                and row.get("tag") == "category"
+                and re.fullmatch(r"category:[A-Za-z0-9_-]{1,128}", identifier) is not None
+                and row.get("audiopath", "") in ("", identifier)
+            )
+            if not native_category:
+                prefix = "spotify@" + account + ":"
+                identities = (identifier, path)
+                if any(not value.startswith((prefix, "spotify:")) for value in identities):
+                    msg = "Spotify result does not belong to the selected account"
+                    raise ValueError(msg)
+                if identifier.removeprefix(prefix).removeprefix("spotify:") != path.removeprefix(prefix).removeprefix(
+                    "spotify:"
+                ):
+                    message = "Spotify command and observation identity disagree"
+                    raise ValueError(message)
             context = folder and row.get("tag") != "category" and not row.get("unplayable", False)
         elif service == "library":
             if kind == _NATIVE_PLAYLIST:
@@ -959,13 +1201,12 @@ class AudioCatalogue(RadioCatalogue):
             audio_path=path,
             account=account,
             is_context=context,
-            thumbnail=_cover_url(row),
+            thumbnail=_cover_url(row, full=service == "spotify"),
+            artwork_alternative=_cover_url({"thumbnail": row.get("thumbnail")}) if service == "spotify" else None,
             playlist_group=(
                 "Your playlists"
                 if row.get("owner_id") == account
                 else "Public playlists"
-                if row.get("public") is True or row.get("is_public") is True
-                else "Other playlists"
             )
             if service == "spotify" and ":playlist:" in path
             else None,
@@ -1064,6 +1305,7 @@ class AudioCatalogue(RadioCatalogue):
         media_filter_classes: list[MediaClass] | None = None,
     ) -> SearchMedia:
         """Root searches all discovered indexed providers; folders restrict provider."""
+        content_id = _NAVIGATION_ALIASES.get(content_id, content_id)
         query = _text(query, 256)
         if content_id == _INPUTS:
             msg = "Line-In is a direct input, not searchable content"
@@ -1079,7 +1321,9 @@ class AudioCatalogue(RadioCatalogue):
                 ]
             )
         selected = None if content_id in (None, "", _ROOT, _RADIO) else self.resolve(content_id)
-        if selected is not None and selected.kind != "folder":
+        if isinstance(selected, CatalogueTarget) and selected.playlist_view is not None:
+            raise ValueError("Filtered playlist views do not support scoped search")
+        if selected is not None and selected.kind not in ("folder", "spotify_root"):
             msg = "Search must target a discovered provider folder"
             raise ValueError(msg)
         if selected is not None and selected.service == "loxoneradio":
@@ -1122,7 +1366,7 @@ class AudioCatalogue(RadioCatalogue):
         accounts = await self._accounts() if "spotify" in scopes or selected_spotify else []
         if selected and selected.service == "spotify":
             accounts = [a for a in accounts if a["id"] == selected.account]
-            if not accounts:
+            if len(accounts) != 1:
                 msg = "Spotify search account is no longer linked"
                 raise ValueError(msg)
         if "spotify" not in scopes:

@@ -6,6 +6,7 @@ https://github.com/JoDehli/PyLoxone
 """
 
 from typing import Any, Mapping, cast
+from pyloxone_audio import audioserver_uri
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlowResult
@@ -16,17 +17,20 @@ from homeassistant.helpers.schema_config_entry_flow import (
     SchemaFlowFormStep)
 from homeassistant.helpers.selector import (BooleanSelector, NumberSelector,
                                             NumberSelectorConfig,
-                                            NumberSelectorMode, TextSelector,
+                                            NumberSelectorMode, SelectSelector,
+                                            SelectSelectorConfig,
+                                            SelectSelectorMode, TextSelector,
                                             TextSelectorConfig,
                                             TextSelectorType)
 
 from .const import (CONF_AUDIOSERVER_HOST, CONF_AUDIOSERVER_PLAYBACK,
+                    CONF_IRC_OVERRIDE_HOURS, CONF_IRC_SETPOINT_MODE,
                     CONF_LIGHTCONTROLLER_SUBCONTROLS_GEN, CONF_SCENE_GEN,
                     CONF_SCENE_GEN_DELAY, CONF_VERIFY_SSL,
-                    DEFAULT_DELAY_SCENE, DEFAULT_IP, DEFAULT_PORT,
-                    DEFAULT_VERIFY_SSL, DOMAIN)
-from .pyloxone_api.audioserver import audioserver_uri
-
+                    DEFAULT_DELAY_SCENE, DEFAULT_IP,
+                    DEFAULT_IRC_OVERRIDE_HOURS, DEFAULT_IRC_SETPOINT_MODE,
+                    DEFAULT_PORT, DEFAULT_VERIFY_SSL, DOMAIN,
+                    IRC_SETPOINT_COMFORT_OFFSET, IRC_SETPOINT_MANUAL_OVERRIDE)
 
 
 async def validate_loxone_setup(
@@ -55,19 +59,16 @@ async def validate_loxone_setup(
         user_input[CONF_PORT] = int(user_input[CONF_PORT])
     if CONF_SCENE_GEN_DELAY in user_input:
         user_input[CONF_SCENE_GEN_DELAY] = int(user_input[CONF_SCENE_GEN_DELAY])
+    if CONF_IRC_OVERRIDE_HOURS in user_input:
+        user_input[CONF_IRC_OVERRIDE_HOURS] = float(user_input[CONF_IRC_OVERRIDE_HOURS])
 
     if host := user_input.get(CONF_AUDIOSERVER_HOST):
         try:
             audioserver_uri(host)
         except ValueError as err:
-            message = "invalid_audioserver_host"
-            raise SchemaFlowError(message) from err
-
+            raise SchemaFlowError("invalid_audioserver_host") from err
     if user_input.get(CONF_AUDIOSERVER_PLAYBACK) and not user_input.get(CONF_AUDIOSERVER_HOST):
-        message = "audioserver_playback_requires_host"
-        raise SchemaFlowError(message)
-
-
+        raise SchemaFlowError("audioserver_playback_requires_host")
     return user_input
 
 
@@ -86,9 +87,7 @@ DATA_SCHEMA_SETUP = vol.Schema(
             NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=1, max=65535)
         ),
         vol.Required(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): BooleanSelector(),
-        vol.Optional(CONF_AUDIOSERVER_HOST, default=""): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
+        vol.Optional(CONF_AUDIOSERVER_HOST, default=""): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
         vol.Optional(CONF_AUDIOSERVER_PLAYBACK, default=False): BooleanSelector(),
         vol.Required(CONF_SCENE_GEN, default=True): BooleanSelector(),
         vol.Optional(CONF_SCENE_GEN_DELAY, default=DEFAULT_DELAY_SCENE): NumberSelector(
@@ -97,16 +96,29 @@ DATA_SCHEMA_SETUP = vol.Schema(
         vol.Required(
             CONF_LIGHTCONTROLLER_SUBCONTROLS_GEN, default=False
         ): BooleanSelector(),
+        vol.Optional(
+            CONF_IRC_SETPOINT_MODE, default=DEFAULT_IRC_SETPOINT_MODE
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=[IRC_SETPOINT_COMFORT_OFFSET, IRC_SETPOINT_MANUAL_OVERRIDE],
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key=CONF_IRC_SETPOINT_MODE,
+            )
+        ),
+        vol.Optional(
+            CONF_IRC_OVERRIDE_HOURS, default=DEFAULT_IRC_OVERRIDE_HOURS
+        ): NumberSelector(
+            NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=0.5, max=168, step=0.5)
+        ),
     }
 )
 
 DATA_SCHEMA_OPTIONS = vol.Schema(
     {
+        # No password here: it is only entered at setup or reauth and is
+        # not kept once a token exists.
         vol.Required(CONF_USERNAME, default=""): TextSelector(
             TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
-        vol.Required(CONF_PASSWORD, default=""): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
         ),
         vol.Required(CONF_HOST, default=DEFAULT_IP): TextSelector(
             TextSelectorConfig(type=TextSelectorType.TEXT)
@@ -115,9 +127,7 @@ DATA_SCHEMA_OPTIONS = vol.Schema(
             NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=1, max=65535)
         ),
         vol.Required(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): BooleanSelector(),
-        vol.Optional(CONF_AUDIOSERVER_HOST, default=""): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
+        vol.Optional(CONF_AUDIOSERVER_HOST, default=""): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
         vol.Optional(CONF_AUDIOSERVER_PLAYBACK, default=False): BooleanSelector(),
         vol.Required(CONF_SCENE_GEN, default=True): BooleanSelector(),
         vol.Optional(CONF_SCENE_GEN_DELAY, default=DEFAULT_DELAY_SCENE): NumberSelector(
@@ -126,6 +136,20 @@ DATA_SCHEMA_OPTIONS = vol.Schema(
         vol.Required(
             CONF_LIGHTCONTROLLER_SUBCONTROLS_GEN, default=False
         ): BooleanSelector(),
+        vol.Optional(
+            CONF_IRC_SETPOINT_MODE, default=DEFAULT_IRC_SETPOINT_MODE
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=[IRC_SETPOINT_COMFORT_OFFSET, IRC_SETPOINT_MANUAL_OVERRIDE],
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key=CONF_IRC_SETPOINT_MODE,
+            )
+        ),
+        vol.Optional(
+            CONF_IRC_OVERRIDE_HOURS, default=DEFAULT_IRC_OVERRIDE_HOURS
+        ): NumberSelector(
+            NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=0.5, max=168, step=0.5)
+        ),
     }
 )
 
@@ -161,7 +185,7 @@ OPTIONS_FLOW = {
 class LoxoneFlowHandler(SchemaConfigFlowHandler, domain=DOMAIN):
     """Handle Loxone config flow."""
 
-    VERSION = 4
+    VERSION = 5
     config_flow = CONFIG_FLOW
     options_flow = OPTIONS_FLOW
 

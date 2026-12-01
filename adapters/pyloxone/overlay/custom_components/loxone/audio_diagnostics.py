@@ -192,6 +192,7 @@ def _safe_event(row):
                     r"(?:io/room-[a-f0-9]{20}/(?:volume/[0-9]{1,3}(?:\.[0-9]+)?|play|pause|stop|volUp|volDown|next|prev)|"
                     r"audio/player-[a-f0-9]{20}/(?:position/[0-9]+(?:\.[0-9]+)?|play|pause|stop|status|shuffle/(?:enable|disable)|repeat/(?:0|1|3)|"
                     r"serviceplay/spotify/account-[0-9a-f]{20}/content-[0-9a-f]{20}(?:/parentpath/parent-[0-9a-f]{20}/[0-9]{1,10})?/noshuffle|"
+                    r"serviceplay/radio/account-[0-9a-f]{20}/content-[0-9a-f]{20}|"
                     r"(?:serviceplay/(?:spotify|library|tunein|loxoneradio|linein|airplay)/account-[0-9a-f]{20}/content-[0-9a-f]{20}|"
                     r"library/play/content-[0-9a-f]{20})(?:/parentpath/parent-[0-9a-f]{20}/[0-9]{1,10})?|"
                     r"roomfav/play/content-[0-9a-f]{20}))",
@@ -494,6 +495,9 @@ class EntryAudioDiagnostics:
         self._preference_retry_at = 0.0
         self._task = None
         self.closed = False
+        from weakref import WeakSet
+        self._send_observers = WeakSet()
+        self._send_timestamp = None
         self.dropped_queue = 0
         self.dropped_important_queue = 0
         self.sampled_routine_records = 0
@@ -593,6 +597,8 @@ class EntryAudioDiagnostics:
         self.emitter.emit(stage, **fields)
 
     def _enqueue(self, row):
+        if self._send_timestamp is not None:
+            row = dict(row, monotonic=self._send_timestamp)
         if not self.enabled or not _safe_event(row):
             return
         now = row["monotonic"]
@@ -748,6 +754,52 @@ class EntryAudioDiagnostics:
         if pieces[4] == "volume":
             fields["volume"] = float(pieces[5])
         return fields
+
+    def prepare_send_observer(self, device_uuid, value):
+        """Capture this entry/request policy at its public caller, not enqueue.
+
+        Raw allowlisted route stays local to this adapter callback. The API's
+        opaque context contains only the already-aliased route/request identity.
+        No dependency-private methods or token/command instrumentation is used.
+        """
+        fields = self.prepare_miniserver(f"jdev/sps/io/{device_uuid}/{value}")
+        if fields is None:
+            return None
+        # The library intentionally expires inherited operation scopes when the
+        # owning coroutine returns. Legacy public calls return on enqueue, so
+        # a copied Context alone cannot retain that mutable scope's validity.
+        # Capture this command's non-secret identifier, never a later operation.
+        operation = current_operation_id()
+        if operation is not None:
+            fields["operation_id"] = operation
+        try:
+            from pyloxone_api import SendObserver
+            import inspect
+            from pyloxone_api import LoxoneConnection
+            if "send_observer" not in inspect.signature(LoxoneConnection.send_websocket_command).parameters:
+                return None
+        except (ImportError, ValueError, TypeError):
+            return None
+        def observe(event, context):
+            if not self.enabled:
+                return
+            previous = self._send_timestamp
+            self._send_timestamp = event.monotonic
+            try:
+                diagnostic_event(self, "error" if event.stage == "refused" else event.stage, **fields)
+            finally:
+                self._send_timestamp = previous
+                if event.stage != "send_attempt":
+                    observer.close()
+        observer = SendObserver(observe, context=(self.emitter.route(fields["route"]),
+                                                  self.emitter.alias("request_id", fields["request_id"])))
+        self._send_observers.add(observer)
+        return observer
+
+    def _close_send_observers(self):
+        for observer in list(self._send_observers):
+            observer.close()
+        self._send_observers.clear()
 
     def _failure(self):
         self.storage_failures += 1
@@ -912,6 +964,7 @@ class EntryAudioDiagnostics:
         desired = enabled is True
         if not desired:
             self.emit("collection_stopped")
+            self._close_send_observers()
         self.requested_preference = desired
         self.pending_preference = desired
         self._preference_revision += 1
@@ -997,6 +1050,7 @@ class EntryAudioDiagnostics:
         return report
 
     async def async_close(self):
+        self._close_send_observers()
         self.emitter.enabled = False
         self.closed = True
         if self._unsubscribe is not None:

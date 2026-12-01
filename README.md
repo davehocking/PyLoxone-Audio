@@ -1,59 +1,55 @@
 # PyLoxone-Audio
 
-Audio features for [PyLoxone](https://github.com/JoDehli/PyLoxone), using your existing Home Assistant integration and room players.
+Audio features for [PyLoxone](https://github.com/JoDehli/PyLoxone), using the music accounts already configured in Loxone and the existing Home Assistant room players. No second integration or separate audio login.
 
-**Version 0.1.7:** library **0.1.7**, reference adapter **0.1.7**, frontend **r14**, based on PyLoxone **0.10.3**. Install the matching preview below; Home Assistant resolves `PyLoxone-Audio==0.1.7` through its normal dependency handling. Installing the library alone does not update the integration.
-
-## Start here
-
-- [Install or upgrade](https://github.com/davehocking/PyLoxone-Audio/blob/main/preview-build/README.md), including backup and rollback.
-- [Use the players and groups](https://github.com/davehocking/PyLoxone-Audio/blob/main/USER-GUIDE.md).
-- [Create groups in automations](https://github.com/davehocking/PyLoxone-Audio/blob/main/AUTOMATION-GROUPING.md).
-- [Report a problem](https://github.com/davehocking/PyLoxone-Audio/blob/main/DIAGNOSTICS.md).
-- [Maintainer review](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md).
-
-<a id="required-audio-server-configuration"></a>
-
-## Required setup
-
-In **Settings > Devices & services**, open the existing Loxone entry's configuration/options:
-
-1. Set **Audioserver host** to the Audio Server's hostname or IP address.
-2. Enable **Use Audio Server player play/pause (experimental; off by default)** (`audioserver_playback: true`).
-3. Save.
-
-Despite its name, that option also enables Browse/Search, source selection and return, supported seeking, Shuffle/Repeat, announcements and enhanced grouping. It uses the existing Loxone authentication; you do not need another integration or a Home Assistant Spotify login. Configure your music accounts in Loxone as usual.
-
-**Audio diagnostics** is a separate, optional switch. It does not enable playback.
-
-## What changes in 0.1.7
-
-Warm audio commands and Browse requests reuse an authenticated connection. This release also improves nested Local Library browsing, supports the native Group entry on Core 2026.11.1, and separates room volume from explicit whole-group volume. Rapid −/+ taps in the custom manager combine after a brief 300 ms pause. Cold setup and slow source replies can still take time. See the [release notes](https://github.com/davehocking/PyLoxone-Audio/blob/main/RELEASE-NOTES-0.1.7.md).
+**Library 0.2.0** and **reference audio adapter 0.2.0** must be updated together. The upstream PyLoxone host version is a separate compatibility baseline. Installing the Python library alone does not replace the host integration or its frontend.
 
 ## What it adds
 
-- Now-playing information and Browse/Search for supported native sources.
-- Previous-source selection with remembered content and best-effort position return.
-- Native audio groups through the player's **Join** control, with separate group and room controls.
-- Group music controls on the leader, with a link from followers to the leader's player.
-- Grouping actions for automations and optional diagnostic downloads.
+- Now-playing information, artwork, Browse and Search for supported Local Library, Spotify and radio sources.
+- Playback, volume, source selection and supported seeking; Line-In mutes/unmutes instead of pausing external equipment.
+- Temporary groups, saved presets, and playback controls for Config fixed groups without changing their membership.
+- A group-named **Media Controls** view and **Audioserver Management**.
+- Announcements to an explicitly selected speaker, dynamic group or Config fixed group.
+- Version information and optional local diagnostic downloads.
 
-See the [user guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/USER-GUIDE.md) for how the controls work.
+## Required setup
 
-## Current limits
+Use a matching host adapter. In **Settings → Devices & services → Loxone**, open the existing entry's options:
 
-Previous-source bookmarks are held in memory and can be lost when Home Assistant restarts or the integration reloads. Position restoration and seeking depend on the native source/player; a full queue is not restored. Native startup/resume volume behaviour is unchanged. Group management supports dynamic groups on one Audio Server.
+1. Set **Audioserver host** to your Audio Server's hostname or IP address.
+2. Enable **Use Audio Server player play/pause (experimental; off by default)** (`audioserver_playback`).
+3. Save.
 
-Radio startup delays and room-favourite artwork remain known limitations. See [Known issues](https://github.com/davehocking/PyLoxone-Audio/blob/main/KNOWN-ISSUES.md).
+Despite its name, that option also enables browsing, source selection and return, supported seeking, Shuffle/Repeat, announcements and enhanced grouping. **Audio diagnostics** is separate and optional. Keep music accounts configured in Loxone; native Spotify does not require a separate Home Assistant Spotify login.
 
-## For developers
+## Compatibility and installation
 
-The Home Assistant-independent library owns native audio communication and playback state. The adapter connects it to PyLoxone's existing configuration, entities and lifecycle. The preview is a versioned reference for PyLoxone 0.10.3, not files to copy over every future upstream release.
+The reference adapter targets PyLoxone's extracted `pyloxone-api` architecture. It requires the guarded-send/observer API extension: unmodified `pyloxone-api==0.6.1` does not provide that interface. Do not replace the dependency with stock 0.6.1 or copy this adapter over an arbitrary host version. See the [version-bound adapter guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md) for the exact host base and dependency requirements.
 
-[Maintainer guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md) identifies the patch and files to review. Detailed source maps and developer test instructions are optional references linked there.
+For standalone library development on Python 3.14 or newer:
 
-## Credits and licence
+```sh
+python -m pip install PyLoxone-Audio==0.2.0
+```
 
-Built on PyLoxone and its contributors' work. Thanks to Sebastian (@SebastianEitzert) for his contributions. Development is human-directed with LLM assistance.
+Home Assistant users should obtain the matching integration through its supported installation route rather than manually running pip in Home Assistant OS. A nested preview directory is not a HACS repository.
 
-[Apache License 2.0](https://github.com/davehocking/PyLoxone-Audio/blob/main/LICENSE); existing copyright and [notices](https://github.com/davehocking/PyLoxone-Audio/blob/main/NOTICE.md) are retained.
+## Guides
+
+- [Players and groups](https://github.com/davehocking/PyLoxone-Audio/blob/main/USER-GUIDE.md)
+- [Groups and presets](https://github.com/davehocking/PyLoxone-Audio/blob/main/GROUPS.md)
+- [Announcements and automations](https://github.com/davehocking/PyLoxone-Audio/blob/main/AUTOMATIONS.md)
+- [Update and recovery](https://github.com/davehocking/PyLoxone-Audio/blob/main/UPDATING.md)
+- [Local diagnostics](https://github.com/davehocking/PyLoxone-Audio/blob/main/DIAGNOSTICS.md)
+- [Release notes](https://github.com/davehocking/PyLoxone-Audio/blob/main/RELEASE-NOTES-0.2.0.md)
+
+## Limits
+
+Source controls depend on the player's current state and advertised capability. Previous-source bookmarks are held in memory and may be lost on reload/restart; position return is best effort and does not reconstruct an entire queue. Fixed-group membership remains controlled by Loxone Config. Multiple supported announcement target types do not imply arbitrary concurrent announcements. A command acknowledgement is not acoustic confirmation in every room.
+
+## Developers and credits
+
+The Home Assistant-independent library owns Audio Server commands, events and source policies. The host adapter owns setup, entities and cleanup and supplies current authentication. See [API](https://github.com/davehocking/PyLoxone-Audio/blob/main/API.md) and [contribution/testing](https://github.com/davehocking/PyLoxone-Audio/blob/main/CONTRIBUTING-RELEASE.md).
+
+Built on PyLoxone and its contributors' work. Thanks to Sebastian (@SebastianEitzert) for his contributions. Development is human-directed with LLM assistance. [Apache-2.0](https://github.com/davehocking/PyLoxone-Audio/blob/main/LICENSE); existing [notices](https://github.com/davehocking/PyLoxone-Audio/blob/main/NOTICE.md) are retained. The separate communication API retains its own licence.

@@ -15,7 +15,13 @@ include DIAGNOSTICS.md
 include KNOWN-ISSUES.md
 include CHANGELOG.md
 
-include RELEASE-NOTES-0.1.7.md
+include RELEASE-NOTES-0.2.0.md
 include USER-GUIDE.md
 include DIAGNOSTICS-REFERENCE.md
 include AUTOMATION-GROUPING.md
+
+include GROUPS.md
+include AUTOMATIONS.md
+include QUICKSTART.md
+include SUPPORT.md
+include UPDATING.md

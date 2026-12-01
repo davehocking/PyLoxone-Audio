@@ -1,22 +1,32 @@
-# Reporting an audio problem
+# Versions and audio diagnostics
 
-Audio diagnostics records recent audio actions and feedback so we can investigate a report. It is optional and off by default for new users. Your existing choice is preserved on upgrade.
+Open **Audioserver Management → About PyLoxone-Audio** for version information and help with a problem. Opening About does not enable collection or operate your audio rooms.
 
-## Collect and download a report
+## Collect a support ZIP
 
-1. In **Settings > Devices & services > Entities**, filter to Loxone and turn on **Audio diagnostics** for the relevant entry.
-2. Use the player normally and note the problem's time, timezone, room and source. Avoid repeatedly triggering it just to fill the log.
-3. Open the Loxone entry under **Settings > Devices & services** and choose **Download diagnostics** from its menu.
-4. Review the whole JSON before sharing it. Nothing uploads automatically. If you only enabled collection for this report, you can turn it off afterwards; otherwise leave your usual setting.
+A Home Assistant administrator can:
 
-Include the build/version, what you did, what you expected and what you actually heard or saw. Distinguish an on-screen change from audible playback.
+1. Open **Enable diagnostics** in About. It opens the existing **Audio diagnostics** switch; turn it on deliberately.
+2. Repeat the problem using your normal controls. No sound is recorded.
+3. Reopen About, check the retained record range and choose **Download diagnostics (.zip)**.
+4. Turn collection off with the same control when finished.
 
-## Privacy and coverage
+If there are no records, the download button is disabled: enable diagnostics and repeat the problem first. **Collection off does not prevent downloading earlier retained records.** First and last records are observations, not proof of uninterrupted coverage. The ZIP records known gaps, dropped events and export omissions.
 
-Audio events use pseudonyms and omit raw credentials and media paths, but Home Assistant's surrounding system information can still identify an installation. Do not post passwords, tokens or an unreviewed download.
+The file stays on your device. Nothing is automatically uploaded. Inspect it before choosing where to share it.
 
-Collection keeps up to 24 hours by age, subject to storage limits; a download can contain less. It cannot recover events from before it was enabled. Missing coverage, omitted records and errors are reported in the download. A command reply alone does not prove sound was heard.
+## What the ZIP contains
 
-Turning diagnostics on or off does not restart playback or clear bookmarks. It is separate from the experimental playback option in [Required setup](README.md#required-setup). You do not need broad DEBUG logging or a Debug console for this workflow.
+- `diagnostics.json`: bounded state/error codes, timings and anonymous references used only within that export.
+- `versions.json`: the backend-load version snapshot and build identity.
+- `README.txt`: a short contents, coverage and omissions note.
 
-[Technical report reference (optional)](https://github.com/davehocking/PyLoxone-Audio/blob/main/DIAGNOSTICS-REFERENCE.md) · [User guide](USER-GUIDE.md)
+It excludes usernames, credentials, tokens, IP addresses, unnecessary network/device/account identities, real room names, media titles and URLs, announcement text, raw household configuration and unrelated logs. Unknown fields and raw command routes are omitted. This is not a general Home Assistant diagnostic dump, and a command result does not prove physical playback.
+
+## Understand the versions
+
+About distinguishes installed package labels, loaded-code reports, the backend's captured build and the browser UI actually loaded. Open **Build details** for the full values. Labels can differ; package metadata alone does not prove which code is running. Missing values are shown as unavailable. **Copy version information** copies only those displayed version/build fields.
+
+A browser/backend mismatch can mean cached UI; refresh the page normally. If an enhancement is incompatible, use the existing integration diagnostics and version information in Settings.
+
+Diagnostics is optional and separate from the audio playback option in [setup](QUICKSTART.md). For a matching update or rollback, follow [Update and recover](UPDATING.md).

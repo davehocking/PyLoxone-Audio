@@ -1,13 +1,38 @@
 {
   "entity": {
-    "switch": {
-      "audio_diagnostics": {
-        "name": "Audiodiagnose"
-      }
-    },
     "climate": {
       "room_controller_v2": {
         "state_attributes": {
+          "active_mode": {
+            "name": "Aktiver Modus (Loxone)"
+          },
+          "active_state": {
+            "name": "Aktiver Zustand"
+          },
+          "co2": {
+            "name": "CO2"
+          },
+          "co2_target": {
+            "name": "CO2-Ziel"
+          },
+          "current_mode": {
+            "name": "Aktueller Modus"
+          },
+          "demand": {
+            "name": "Bedarf"
+          },
+          "is_overridden": {
+            "name": "Übersteuert"
+          },
+          "op_mode": {
+            "name": "Betriebsart"
+          },
+          "operating_mode": {
+            "name": "Betriebsart (Loxone)"
+          },
+          "override_until": {
+            "name": "Übersteuert bis"
+          },
           "preset_mode": {
             "state": {
               "schedule": "Zeitplan",
@@ -41,6 +66,11 @@
           "unlocked": "Aufgeschlossen"
         }
       }
+    },
+    "switch": {
+      "audio_diagnostics": {
+        "name": "Audiodiagnose"
+      }
     }
   },
   "config": {
@@ -63,6 +93,8 @@
           "generate_scenes": "Scenen generieren",
           "generate_lightcontroller_subcontrols": "LightControllerV2-Subcontrols standardmäßig aktivieren",
           "generate_scenes_delay": "Verzögerung beim erstellen der Scenen (wenn aktiviert)",
+          "irc_setpoint_mode": "Raumregler: Temperatur setzen als",
+          "irc_override_hours": "Raumregler: Dauer der manuellen Übersteuerung in Stunden",
           "audioserver_host": "Audioserver-Host (optional; Port 7091)",
           "audioserver_playback": "Play/Pause des Audio Server Players verwenden (experimentell; standardmäßig deaktiviert)"
         }
@@ -89,11 +121,12 @@
           "username": "Benutzer",
           "port": "Port",
           "host": "Miniserver Ip",
-          "password": "Password",
           "verify_ssl": "TLS-Zertifikat des Miniservers prüfen",
           "generate_scenes": "Scenen generieren",
           "generate_lightcontroller_subcontrols": "LightControllerV2-Subcontrols standardmäßig aktivieren",
           "generate_scenes_delay": "Verzögerung beim erstellen der Scenen (wenn aktiviert)",
+          "irc_setpoint_mode": "Raumregler: Temperatur setzen als",
+          "irc_override_hours": "Raumregler: Dauer der manuellen Übersteuerung in Stunden",
           "audioserver_host": "Audioserver-Host (optional; Port 7091)",
           "audioserver_playback": "Play/Pause des Audio Server Players verwenden (experimentell; standardmäßig deaktiviert)"
         },
@@ -106,22 +139,15 @@
       "audioserver_playback_requires_host": "Legen Sie den Audioserver-Host fest, bevor Play/Pause des Players aktiviert wird."
     }
   },
-  "services": {
-    "audio_group_volume": {
-      "name": "Lautstärke der Audiogruppe einstellen",
-      "description": "Den Mittelwert der bestätigten Gruppe unter Beibehaltung der Raumunterschiede ändern. Die normale Lautstärkeregelung ändert nur den jeweiligen Raum.",
-      "fields": {"volume_percent": {"name": "Gruppenlautstärke"}}
-    },
-    "audio_room_transport": {
-      "name": "Einen Audioraum wiedergeben oder pausieren",
-      "description": "Setzt nur den ausgewählten Raum fort oder pausiert ihn, auch in einer dynamischen Gruppe. Ändert weder Gruppenmitglieder noch Lautstärke oder Quelle. Die normalen Wiedergabe-/Pausebefehle steuern die gesamte Gruppe.",
-      "fields": {
-        "action": {
-          "name": "Aktion",
-          "description": "Die aktuelle Sitzung fortsetzen (play) oder nur diesen Raum pausieren (pause)."
-        }
+  "selector": {
+    "irc_setpoint_mode": {
+      "options": {
+        "comfort_offset": "Anpassung der Komforttemperatur (bis zum Ende der Komfortzeit)",
+        "manual_override": "Manuelle Übersteuerung (fester Sollwert)"
       }
-    },
+    }
+  },
+  "services": {
     "reload": {
       "name": "Pyloxone Reload",
       "description": "Lädt die Loxone-Integration neu, indem eine erneute Verbindung zum Miniserver hergestellt und alle Entitäten aktualisiert werden. Dies ist nützlich nach Konfigurationsänderungen in Loxone Config oder bei Verbindungsproblemen. Alle aktuellen Entitätszustände werden vom Miniserver neu synchronisiert."
@@ -187,6 +213,39 @@
     "quick_shade": {
       "name": "Beschattung ",
       "description": "Loxone Jalousie in Schattenposition bringen. Position wird von Loxone abhängig von mehreren Werten festgelegt."
+    },
+    "window_slightly_open": {
+      "name": "Fenster leicht öffnen",
+      "description": "Loxone Fenster in die teilweise geöffnete (Lüftungs-)Position bringen."
+    },
+    "audio_group_volume": {
+      "name": "Lautstärke der Audiogruppe einstellen",
+      "description": "Den Mittelwert der bestätigten Gruppe unter Beibehaltung der Raumunterschiede ändern. Die normale Lautstärkeregelung ändert nur den jeweiligen Raum.",
+      "fields": {
+        "volume_percent": {
+          "name": "Gruppenlautstärke"
+        }
+      }
+    },
+    "audio_room_transport": {
+      "name": "Einen Audioraum wiedergeben oder pausieren",
+      "description": "Setzt nur den ausgewählten Raum fort oder pausiert ihn, auch in einer dynamischen Gruppe. Ändert weder Gruppenmitglieder noch Lautstärke oder Quelle. Die normalen Wiedergabe-/Pausebefehle steuern die gesamte Gruppe.",
+      "fields": {
+        "action": {
+          "name": "Aktion",
+          "description": "Die aktuelle Sitzung fortsetzen (play) oder nur diesen Raum pausieren (pause)."
+        }
+      }
+    }
+  },
+  "issues": {
+    "loxone_status": {
+      "title": "{title}",
+      "description": "{description}"
+    },
+    "loxone_device_status": {
+      "title": "{title}: {name}",
+      "description": "{description}"
     }
   },
   "exceptions": {
