@@ -13,6 +13,14 @@ Audio features for [PyLoxone](https://github.com/JoDehli/PyLoxone), using the mu
 - Announcements to an explicitly selected speaker, dynamic group or Config fixed group.
 - Version information and optional local diagnostic downloads.
 
+## See it in action
+
+A look at the real interface in dark mode: manage speakers and groups, browse music, and use your existing Home Assistant room players. Personal room and account labels have been redacted.
+
+![Audioserver Management dark mode](docs/images/audioserver-management-dark.png)
+
+**[Take the visual tour →](docs/UI-TOUR.md)** — group controls, music browsing, the native player and the phone-width layout.
+
 ## Required setup
 
 Use a matching host adapter. In **Settings → Devices & services → Loxone**, open the existing entry's options:
