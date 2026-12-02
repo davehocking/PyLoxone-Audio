@@ -7,7 +7,7 @@ This is a technology trial and manual preview, not a stable upstream or HACS rel
 - **Home Assistant:** 2026.11.3.
 - **Python:** 3.14.
 - **PyLoxone host baseline:** 0.12.1, with the bundled audio backend and UI changes — not unmodified stock 0.12.1.
-- **Preview audio adapter:** 0.2.0+private2.
+- **Preview audio adapter:** 0.2.0+private3.
 - **PyLoxone-Audio library:** 0.2.0.
 - **Bundled modified pyloxone-api:** 0.6.1+private2 — **not stock 0.6.1**.
 
@@ -22,6 +22,8 @@ Inside the ZIP, start at `START-HERE.md`. Stop HA Core. Move the whole existing 
 
 Remove obsolete manual audio module/resource references, or update them all to the matching supplied module URL, preserving unrelated resources. Hard-refresh the browser. Note that version/token/config-entry migrations mean component-file reversal alone is not full rollback: restore the pre-upgrade full HA backup if reverting.
 
-The shipped code and wheels are unchanged from the offline-qualified package. Native HA dependency installation, exact installed API/host setup, migration, About, and frontend tests passed. Your own configuration, custom changes and hardware still need checking; the preparation tests were offline.
+**Corrected preview — 2 December 2026:** this replaces the earlier same-named ZIP (adapter `0.2.0+private2`). If you downloaded that copy, download it again and verify the new checksum. The correction removes service-description whitespace, declares optional HTTP/Lovelace dependencies, and uses the validator-compatible form of the same hash-pinned local-wheel requirements. Executable code, both wheels and the frontend module URL are unchanged.
+
+The corrected extracted package passed Home Assistant metadata validation, fresh native HA 2026.11.3 dependency installation (including wrong-hash rejection), and focused setup, migration, About and frontend tests. The repository also checks the downloadable ZIP’s metadata, versions and checksums in CI. Your own configuration, custom changes and hardware still need checking; the preparation tests were offline.
 
 For screenshots, see the [visual tour](../docs/UI-TOUR.md).
