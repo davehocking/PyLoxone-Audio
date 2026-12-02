@@ -35,6 +35,8 @@ Despite its name, that option also enables browsing, source selection and return
 
 The reference adapter targets PyLoxone's extracted `pyloxone-api` architecture. It requires the guarded-send/observer API extension: unmodified `pyloxone-api==0.6.1` does not provide that interface. Do not replace the dependency with stock 0.6.1 or copy this adapter over an arbitrary host version. See the [version-bound adapter guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md) for the exact host base and dependency requirements.
 
+**Technology trial:** A [version-pinned manual preview](https://github.com/davehocking/PyLoxone-Audio/tree/main/preview-build) bundles the matching integration/UI and patched API so it can be tried before upstream adoption. It is **not a general upgrade or HACS release**: read its exact version requirements, update/overwrite warning and backup instructions first.
+
 For standalone library development on Python 3.14 or newer:
 
 ```sh

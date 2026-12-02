@@ -1,7 +1,27 @@
-# Version-bound integration preview
+# Technology-trial preview — PyLoxone-Audio 0.2.0
 
-For 0.2.0, start with the [adapter compatibility and maintainer guide](../adapters/pyloxone/jo-review/README.md). The complete source reference is `adapters/pyloxone/overlay/custom_components/loxone`; library and adapter labels are both 0.2.0, while the upstream host baseline is separately pinned.
+This is a technology trial and manual preview, not a stable upstream or HACS release. It allows testers to evaluate the matched adapter, backend, and UI without waiting for pending API and integration pull requests to be merged.
 
-The adapter requires the guarded-send/observer API interface. Unmodified public API 0.6.1 is insufficient. Do not install this source reference using that dependency or remove its guards. Coordinate the compatible upstream API release and exact pin first. The library itself has no pyloxone-api dependency.
+## Exact tested stack
 
-No current normal-installation archive is supplied with an unresolved communication dependency. The nested preview directory is not itself a HACS repository. See [update and recovery](../UPDATING.md) for backup, paired component/resource update and configuration rollback requirements.
+- **Home Assistant:** 2026.11.3.
+- **Python:** 3.14.
+- **PyLoxone host baseline:** 0.12.1, with the bundled audio backend and UI changes — not unmodified stock 0.12.1.
+- **Preview audio adapter:** 0.2.0+private2.
+- **PyLoxone-Audio library:** 0.2.0.
+- **Bundled modified pyloxone-api:** 0.6.1+private2 — **not stock 0.6.1**.
+
+Other combinations are not qualified. **Any update to this matched stack invalidates this trial's qualification.** A HACS/PyLoxone update will overwrite the preview component; Home Assistant, audio-library or API updates can break compatibility. Do not allow automatic updates to replace it mid-trial. Use a newly checked matched package before changing versions.
+
+## Download and upgrade
+Before installation, confirm your current Home Assistant, PyLoxone, and adapter versions, along with any local code changes. An arbitrary customised install is not safe to blindly overwrite. A full downloaded Home Assistant backup is required.
+
+**[Download PyLoxone-Audio-0.2.0-preview.zip](https://raw.githubusercontent.com/davehocking/PyLoxone-Audio/main/preview-build/PyLoxone-Audio-0.2.0-preview.zip)** · [SHA256SUMS](SHA256SUMS)
+
+Inside the ZIP, start at `START-HERE.md`. Stop HA Core. Move the whole existing `custom_components/loxone` directory outside `custom_components` and replace it with the supplied whole folder. Do not overlay files, delete existing integration entries/entities, or delete `.storage`. Moving the whole old folder also removes its old in-tree API shim. Home Assistant automatically installs the pinned bundled wheels; do not manually pip-uninstall or pip-install inside a Terminal add-on.
+
+Remove obsolete manual audio module/resource references, or update them all to the matching supplied module URL, preserving unrelated resources. Hard-refresh the browser. Note that version/token/config-entry migrations mean component-file reversal alone is not full rollback: restore the pre-upgrade full HA backup if reverting.
+
+The shipped code and wheels are unchanged from the offline-qualified package. Native HA dependency installation, exact installed API/host setup, migration, About, and frontend tests passed. Your own configuration, custom changes and hardware still need checking; the preparation tests were offline.
+
+For screenshots, see the [visual tour](../docs/UI-TOUR.md).
