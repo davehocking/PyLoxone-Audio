@@ -2,7 +2,7 @@
 
 ## Command-session lifecycle
 
-The 0.2.0 adapter explicitly enables `AudioServerCommands.reuse_session`. Direct library consumers retain the original one-shot default. One command owner belongs to one entry/server/current authentication lifetime; never share it between entries or accounts. The host publishes token revocation through `observe_authentication()` and awaits `async_close()` on unload. Changing host/options uses the existing unload/new-owner lifecycle, not mutation of an active owner's endpoint.
+The matching adapter explicitly enables `AudioServerCommands.reuse_session`. Direct library consumers retain the original one-shot default. One command owner belongs to one entry/server/current authentication lifetime; never share it between entries or accounts. The host publishes token revocation through `observe_authentication()` and awaits `async_close()` on unload. Changing host/options uses the existing unload/new-owner lifecycle, not mutation of an active owner's endpoint.
 
 The reusable transport keeps the existing single-request lock, authentication/serializers and command proof. After authentication, one bounded-inbox reader owns receive. Unsolicited events are drained but are not metadata authority; command echoes must match the active command (including the vendor's search-query key convention). An uncertain, cancelled, timed-out, malformed or uncorrelated session is retired without replay. The native protocol has no demonstrated unique request ID for a delayed identical echo.
 
@@ -101,7 +101,7 @@ the supported enable/export workflow, exact bounds and evidence/privacy limits.
 
 ## Installation and host compatibility
 
-Requires Python >=3.14. Install `PyLoxone-Audio==0.2.0` for standalone consumers.
+Requires Python >=3.14. Install `PyLoxone-Audio==0.2.1` for standalone consumers.
 Home Assistant users need the matching component and frontend described in the
 [installation guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/preview-build/README.md); HA installs Python dependencies.
 Keep domain `loxone`, existing entries/entities and the exact compatible pin.
