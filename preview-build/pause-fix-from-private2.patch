@@ -1,0 +1,159 @@
+--- a/custom_components/loxone/_audio_build.py
++++ b/custom_components/loxone/_audio_build.py
+@@ -1,4 +1,4 @@
+ """Generated host identity; frontend identity comes from its asset manifest."""
+ HOST_VERSION = '0.12.1'
+-BACKEND_BUILD = '0f1552324a9d11e021527a6b0f2eafb7b831c7e1fcad7e26883665f3da42073f'
++BACKEND_BUILD = '97bd5b281ea51f3eed8a937bd8a3f4e743ca6c8799a9b8c5e08cb0d4c61aeffb'
+ UI_BUILD = 'b3ed68a8f5f5fe3ca616031c96a6aa7d7f9019491b5a421780b8d88a2c0e7340'
+--- a/custom_components/loxone/audio_grouping.py
++++ b/custom_components/loxone/audio_grouping.py
+@@ -987,6 +987,20 @@
+         async def prepare(players, is_current):
+             await preparation(is_current)
+         try:
++            if (action == "pause" and not self.native._closed and not self.native.commands._closed
++                and not set(initial_players).intersection(self.native._scope) and early_current()):
++                from .audio_pause import pause_already_satisfied
++                from homeassistant.util import dt as dt_util
++                now = dt_util.utcnow()
++                if all(
++                    e.available and not e._audio_source_uncertain(ignore_group_reservation=True)
++                    and pause_already_satisfied(
++                        e._audio_metadata.get(e._audio_player_id) if e._audio_metadata is not None else None,
++                        e._audio_player_id, now,
++                    )
++                    for e in initial_entities
++                ):
++                    return True
+             if room_only:
+                 await self.native.async_room_transport(target, action, reserve)
+             else:
+--- /dev/null
++++ b/custom_components/loxone/audio_pause.py
+@@ -0,0 +1,37 @@
++"""Fresh native pause-state qualification, shared by room and group callers."""
++from datetime import datetime
++
++def pause_already_satisfied(snapshot, player_id, now):
++    if snapshot is None:
++        return False
++    if type(player_id) is not int or player_id < 1 or player_id > 2 ** 31 - 1:
++        return False
++    snapshot_player = snapshot.player_id
++    if type(snapshot_player) is not int or snapshot_player < 1 or snapshot_player > 2 ** 31 - 1:
++        return False
++    if player_id != snapshot_player:
++        return False
++    if snapshot.native_mode != "pause" and snapshot.native_mode != "stop":
++        return False
++    power = snapshot.native_power
++    if power is not None and power != "on" and power != "off":
++        return False
++    if snapshot.event_idle is not True:
++        return False
++    if snapshot.event_active is not False:
++        return False
++    received_at = snapshot.received_at
++    if isinstance(received_at, datetime) is False:
++        return False
++    if isinstance(now, datetime) is False:
++        return False
++    if received_at.utcoffset() is None:
++        return False
++    if now.utcoffset() is None:
++        return False
++    age = (now - received_at).total_seconds()
++    if age < 0:
++        return False
++    if age > 30:
++        return False
++    return True
+--- a/custom_components/loxone/manifest.json
++++ b/custom_components/loxone/manifest.json
+@@ -1,6 +1,10 @@
+ {
+   "domain": "loxone",
+   "name": "PyLoxone",
++  "after_dependencies": [
++    "http",
++    "lovelace"
++  ],
+   "codeowners": [
+     "@JoDehli"
+   ],
+@@ -10,8 +14,8 @@
+   "iot_class": "local_polling",
+   "issue_tracker": "https://github.com/JoDehli/PyLoxone/issues",
+   "requirements": [
+-    "pyloxone-api @ file:///config/custom_components/loxone/_wheels/pyloxone_api-0.6.1+private2-py3-none-any.whl#sha256=3db03225d19f5a41f9b7be86cdc90ee0c5d0ef41a2d2cf650cb91793ebf09612",
+-    "PyLoxone-Audio @ file:///config/custom_components/loxone/_wheels/pyloxone_audio-0.2.0-py3-none-any.whl#sha256=565b4eec34a4c22e75b8709eb4aad88d0e05ed6bff8a8927fb6d2e82c7376ba0"
++    "pyloxone-api@file:///config/custom_components/loxone/_wheels/pyloxone_api-0.6.1+private2-py3-none-any.whl#sha256=3db03225d19f5a41f9b7be86cdc90ee0c5d0ef41a2d2cf650cb91793ebf09612",
++    "PyLoxone-Audio@file:///config/custom_components/loxone/_wheels/pyloxone_audio-0.2.0-py3-none-any.whl#sha256=565b4eec34a4c22e75b8709eb4aad88d0e05ed6bff8a8927fb6d2e82c7376ba0"
+   ],
+-  "version": "0.2.0+private2"
++  "version": "0.2.0+private4"
+ }
+--- a/custom_components/loxone/media_player.py
++++ b/custom_components/loxone/media_player.py
+@@ -1876,6 +1876,10 @@
+         task = asyncio.current_task()
+         self._transport_tasks.add(task)
+         try:
++            if action == "pause" and self.available and not self._audio_commands._closed and not self._audio_source_uncertain():
++                from .audio_pause import pause_already_satisfied
++                if is_current() and pause_already_satisfied(original, self._audio_player_id, dt_util.utcnow()):
++                    return True
+             await self._audio_commands.async_execute(self._audio_player_id, action, is_current=is_current)
+         except (AudioCommandError, ValueError):
+             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="audioserver_playback_failed") from None
+--- a/custom_components/loxone/strings.json
++++ b/custom_components/loxone/strings.json
+@@ -204,11 +204,11 @@
+     },
+     "audio_group_manage": {
+       "name": "Manage an audio group",
+-      "description": "Create an exact group using the selected target as leader, add rooms to an existing group, remove the selected room, or destroy its whole group. Native group identity and stale-state guards are resolved automatically. Only currently confirmed Loxone-managed audio rooms are supported.\n"
++      "description": "Create an exact group using the selected target as leader, add rooms to an existing group, remove the selected room, or destroy its whole group. Native group identity and stale-state guards are resolved automatically. Only currently confirmed Loxone-managed audio rooms are supported."
+     },
+     "audio_group_presentation": {
+       "name": "Name or restore an audio group",
+-      "description": "Names and group templates are local to this Home Assistant installation. Rename or save the target's confirmed group without sending audio commands. Restore uses the template leader and every template room. Explicitly acknowledged saved levels are applied with selected-room pause; source/track is not restored. Select one target; Restore must target the template's currently registered leader.\n"
++      "description": "Names and group templates are local to this Home Assistant installation. Rename or save the target's confirmed group without sending audio commands. Restore uses the template leader and every template room. Explicitly acknowledged saved levels are applied with selected-room pause; source/track is not restored. Select one target; Restore must target the template's currently registered leader."
+     },
+     "audio_room_volume": {
+       "name": "Set one audio room volume",
+@@ -216,7 +216,7 @@
+     },
+     "audio_preset_edit": {
+       "name": "Edit a Group Template offline",
+-      "description": "Create, update or delete a template definition without changing live playback, volume or grouping. Use exact entry, owner, inventory and record revisions from loxone_group_presentation. Restore is a separate explicit action.\n"
++      "description": "Create, update or delete a template definition without changing live playback, volume or grouping. Use exact entry, owner, inventory and record revisions from loxone_group_presentation. Restore is a separate explicit action."
+     },
+     "audio_transport": {
+       "name": "Play or pause audio with a command response",
+--- a/custom_components/loxone/translations/en.json
++++ b/custom_components/loxone/translations/en.json
+@@ -249,11 +249,11 @@
+     },
+     "audio_group_manage": {
+       "name": "Manage an audio group",
+-      "description": "Create an exact group using the selected target as leader, add rooms to an existing group, remove the selected room, or destroy its whole group. Native group identity and stale-state guards are resolved automatically. Only currently confirmed Loxone-managed audio rooms are supported.\n"
++      "description": "Create an exact group using the selected target as leader, add rooms to an existing group, remove the selected room, or destroy its whole group. Native group identity and stale-state guards are resolved automatically. Only currently confirmed Loxone-managed audio rooms are supported."
+     },
+     "audio_group_presentation": {
+       "name": "Name or restore an audio group",
+-      "description": "Names and group templates are local to this Home Assistant installation. Rename or save the target's confirmed group without sending audio commands. Restore uses the template leader and every template room. Explicitly acknowledged saved levels are applied with selected-room pause; source/track is not restored. Select one target; Restore must target the template's currently registered leader.\n"
++      "description": "Names and group templates are local to this Home Assistant installation. Rename or save the target's confirmed group without sending audio commands. Restore uses the template leader and every template room. Explicitly acknowledged saved levels are applied with selected-room pause; source/track is not restored. Select one target; Restore must target the template's currently registered leader."
+     },
+     "audio_room_volume": {
+       "name": "Set one audio room volume",
+@@ -261,7 +261,7 @@
+     },
+     "audio_preset_edit": {
+       "name": "Edit a Group Template offline",
+-      "description": "Create, update or delete a template definition without changing live playback, volume or grouping. Use exact entry, owner, inventory and record revisions from loxone_group_presentation. Restore is a separate explicit action.\n"
++      "description": "Create, update or delete a template definition without changing live playback, volume or grouping. Use exact entry, owner, inventory and record revisions from loxone_group_presentation. Restore is a separate explicit action."
+     },
+     "audio_transport": {
+       "name": "Play or pause audio with a command response",
