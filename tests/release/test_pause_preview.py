@@ -37,9 +37,15 @@ from pathlib import Path
 
 class PublishedPauseQualification(unittest.TestCase):
     def test_exact_preview_helper_qualifies_only_fresh_quiet_players(self):
-        preview=Path(__file__).resolve().parents[2]/'preview-build/PyLoxone-Audio-0.2.0-preview.zip'
-        with zipfile.ZipFile(preview) as archive:
-            payload=archive.read('custom_components/loxone/audio_pause.py')
+        preview_root=Path(__file__).resolve().parents[2]/'preview-build'
+        previews=list(preview_root.glob('*-preview.zip'))
+        self.assertEqual(len(previews),1)
+        from io import BytesIO
+        with zipfile.ZipFile(previews[0]) as archive:
+            wheels=[n for n in archive.namelist() if '/_wheels/pyloxone_audio-' in n and n.endswith('.whl')]
+            self.assertEqual(len(wheels),1)
+            with zipfile.ZipFile(BytesIO(archive.read(wheels[0]))) as wheel:
+                payload=wheel.read('pyloxone_audio/pause.py')
         namespace={}
         exec(compile(payload,'shipped_audio_pause.py','exec'),namespace)
         for name,row,player,clock,expected in cases('all'):
