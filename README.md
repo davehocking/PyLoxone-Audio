@@ -2,7 +2,7 @@
 
 Audio features for [PyLoxone](https://github.com/JoDehli/PyLoxone), using the music accounts already configured in Loxone and the existing Home Assistant room players. No second integration or separate audio login.
 
-**Library 0.2.0** and **reference audio adapter 0.2.0** must be updated together. The upstream PyLoxone host version is a separate compatibility baseline. Installing the Python library alone does not replace the host integration or its frontend.
+**Library 0.2.1** and **reference audio adapter 0.2.1** must be updated together. The upstream PyLoxone host version is a separate compatibility baseline. Installing the Python library alone does not replace the host integration or its frontend.
 
 ## What it adds
 
@@ -40,7 +40,7 @@ The reference adapter targets PyLoxone's extracted `pyloxone-api` architecture. 
 For standalone library development on Python 3.14 or newer:
 
 ```sh
-python -m pip install PyLoxone-Audio==0.2.0
+python -m pip install PyLoxone-Audio==0.2.1
 ```
 
 Home Assistant users should obtain the matching integration through its supported installation route rather than manually running pip in Home Assistant OS. A nested preview directory is not a HACS repository.
@@ -52,7 +52,7 @@ Home Assistant users should obtain the matching integration through its supporte
 - [Announcements and automations](https://github.com/davehocking/PyLoxone-Audio/blob/main/AUTOMATIONS.md)
 - [Update and recovery](https://github.com/davehocking/PyLoxone-Audio/blob/main/UPDATING.md)
 - [Local diagnostics](https://github.com/davehocking/PyLoxone-Audio/blob/main/DIAGNOSTICS.md)
-- [Release notes](https://github.com/davehocking/PyLoxone-Audio/blob/main/RELEASE-NOTES-0.2.0.md)
+- [Release notes](https://github.com/davehocking/PyLoxone-Audio/blob/main/RELEASE-NOTES-0.2.1.md)
 
 ## Limits
 

@@ -1,14 +1,15 @@
 """
 Concrete PyLoxone-Audio API, independent of Home Assistant.
 
-Apache-2.0. Version 0.2.0.
+Apache-2.0. Version 0.2.1.
 The historical fake-backed facade contract is outside this distribution.
 """
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 from .announcement import async_send_prepared_announcement
 from .catalogue import AudioCatalogue, CatalogueTarget, ConfiguredSource
 from .metadata import AudioMetadataCoordinator
+from .pause import pause_already_satisfied
 
 from .models import MediaKind, MediaNode, SearchResult
 from .native import (
@@ -85,4 +86,5 @@ __all__ = [
     "native_track_identity",
     "parse_audio_events",
     "passive_history_eligible",
+    "pause_already_satisfied",
 ]

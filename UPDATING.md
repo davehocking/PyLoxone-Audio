@@ -1,6 +1,6 @@
 # Update and recovery
 
-Update **PyLoxone-Audio 0.2.0 and reference audio adapter 0.2.0 together**. Use the adapter matching the documented upstream host base and communication API interface. A package-manager upgrade alone does not replace component files or static resources.
+Update **PyLoxone-Audio 0.2.1 and reference audio adapter 0.2.1 together**. Use the adapter matching the documented upstream host base and communication API interface. A package-manager upgrade alone does not replace component files or static resources.
 
 1. Make a supported full Home Assistant backup, including configuration and the current custom integration. Keep the previous complete integration and matching dependencies.
 2. Stop Home Assistant through its supported administration route before replacing integration files. Install the complete matching component instead of stock PyLoxone, not alongside it. Do not overwrite an unrecognised customised tree; reconcile your changes offline first.

@@ -1,8 +1,8 @@
-# PyLoxone-Audio 0.2.0 — API and compatibility
+# PyLoxone-Audio 0.2.1 — API and compatibility
 
 ## Command-session lifecycle
 
-The 0.2.0 adapter explicitly enables `AudioServerCommands.reuse_session`. Direct library consumers retain the original one-shot default. One command owner belongs to one entry/server/current authentication lifetime; never share it between entries or accounts. The host publishes token revocation through `observe_authentication()` and awaits `async_close()` on unload. Changing host/options uses the existing unload/new-owner lifecycle, not mutation of an active owner's endpoint.
+The matching adapter explicitly enables `AudioServerCommands.reuse_session`. Direct library consumers retain the original one-shot default. One command owner belongs to one entry/server/current authentication lifetime; never share it between entries or accounts. The host publishes token revocation through `observe_authentication()` and awaits `async_close()` on unload. Changing host/options uses the existing unload/new-owner lifecycle, not mutation of an active owner's endpoint.
 
 The reusable transport keeps the existing single-request lock, authentication/serializers and command proof. After authentication, one bounded-inbox reader owns receive. Unsolicited events are drained but are not metadata authority; command echoes must match the active command (including the vendor's search-query key convention). An uncertain, cancelled, timed-out, malformed or uncorrelated session is retired without replay. The native protocol has no demonstrated unique request ID for a delayed identical echo.
 
@@ -11,7 +11,7 @@ Mapped metadata bindings call `observe_playback(player_id, playing)` from native
 Diagnostics adds `session_reused` rather than inventing new connection/authentication stages for warm requests. `request_finished` still follows the actual request boundary. The Miniserver and metadata/event connections are separate and unchanged.
 
 An Apache-2.0 Python library for native audio communication, consumed by the
-existing PyLoxone integration. The matching reference adapter is 0.2.0.
+existing PyLoxone integration. The matching reference adapter is 0.2.1.
 Its stable host compatibility baseline is PyLoxone 0.12.1; the host contribution
 is based on JoDehli/PyLoxone master `ede773fcf52b42b3caa1ddbf070a15ec012920c9`
 and preserves the subsequent upstream changes. See [NOTICE.md](NOTICE.md) for attribution.
@@ -48,6 +48,10 @@ The explicit exports in pyloxone_audio/__init__.py are the public API:
   history eligibility. Genuine ordered observed feedback is distinct from intent.
 - async_send_prepared_announcement handles prepared bounded WAV bytes through
   the native event operation; the host supplies an existing lazy HTTP session.
+- pause_already_satisfied(snapshot, player_id, now) qualifies a fresh, exact-player
+  paused/stopped observation with no active event. It performs no I/O or mutation.
+  Hosts must retain availability, current ownership, lifecycle and whole-group
+  checks; this helper does not authorise a command or suppress a genuine failure.
 - audioserver_uri and parse_audio_events retain their concrete native semantics.
 
 SourceEnvironment(clock=callable) is immutable per-consumer clock configuration.
@@ -97,7 +101,7 @@ the supported enable/export workflow, exact bounds and evidence/privacy limits.
 
 ## Installation and host compatibility
 
-Requires Python >=3.14. Install `PyLoxone-Audio==0.2.0` for standalone consumers.
+Requires Python >=3.14. Install `PyLoxone-Audio==0.2.1` for standalone consumers.
 Home Assistant users need the matching component and frontend described in the
 [installation guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/preview-build/README.md); HA installs Python dependencies.
 Keep domain `loxone`, existing entries/entities and the exact compatible pin.

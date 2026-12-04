@@ -1,6 +1,6 @@
 # Quick start
 
-Use the matching PyLoxone audio adapter and PyLoxone-Audio 0.2.0 together. Installing the library alone does not replace Home Assistant component files or browser resources.
+Use the matching PyLoxone audio adapter and PyLoxone-Audio 0.2.1 together. Installing the library alone does not replace Home Assistant component files or browser resources.
 
 1. Check the exact host base and communication API requirements in [the adapter guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md). Stock API 0.6.1 does not implement the required guarded-send interface.
 2. Back up Home Assistant and the complete existing component before installation or upgrade; follow [update and recovery](UPDATING.md).

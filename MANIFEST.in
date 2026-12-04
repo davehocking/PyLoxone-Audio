@@ -16,6 +16,7 @@ include KNOWN-ISSUES.md
 include CHANGELOG.md
 
 include RELEASE-NOTES-0.2.0.md
+include RELEASE-NOTES-0.2.1.md
 include USER-GUIDE.md
 include DIAGNOSTICS-REFERENCE.md
 include AUTOMATION-GROUPING.md
