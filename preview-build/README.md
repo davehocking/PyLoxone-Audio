@@ -1,36 +1,36 @@
-# Technology-trial preview — PyLoxone-Audio 0.2.1
+# Complete current-host preview
 
-This manual preview contains the matching audio library, adapter and management UI. It is not a stable upstream or HACS release.
+**[Start here: zero-api-20261205](zero-api-20261205/START-HERE.md)**
 
-## Matched stack
+[Complete integration ZIP](zero-api-20261205/PyLoxone-Audio-0.2.1-zero-api-20261205-preview.zip)
+· [checksum](zero-api-20261205/SHA256SUMS)
+· [install/update/rollback](zero-api-20261205/INSTALL.md)
+· [test checklist](zero-api-20261205/TESTING.md)
+· [source/dependency provenance](zero-api-20261205/PROVENANCE.json)
 
-- Home Assistant **2026.11.3**, Python **3.14**.
-- PyLoxone **0.12.1-based host**, including the audio backend/UI changes.
-- Audio adapter **0.2.1+private1** and PyLoxone-Audio library **0.2.1**.
-- Bundled modified API **0.6.1+private2**, not stock 0.6.1.
+Current master-based PyLoxone0.13.0 successor with published Audio0.2.1, automatic
+management UI and unchanged public API0.6.1. No second integration, manual JS copy
+or API extension. Prepared locally; not an upstream release or HACS repository.
+See START-HERE for qualified Core/frontend versions, Options and queue limitations.
+The library's main README remains the owner's supplied wording unchanged.
 
-The 0.2.1 library and adapter must be updated together. Installing the Python library alone does not update Home Assistant's integration. The API and frontend are unchanged from the preceding trial. HACS/PyLoxone updates can overwrite this component; other version combinations need fresh qualification.
+Rebuild with Python3.14 from the exact clean host commit in provenance:
 
-## Download, installation and rollback
+```sh
+python preview-build/zero-api-20261205/build.py \
+  --host-source /path/to/exact-clean-host \
+  --output /new/path/PyLoxone-Audio-0.2.1-zero-api-20261205-preview.zip
+```
 
-**[Download PyLoxone-Audio-0.2.1-preview.zip](https://raw.githubusercontent.com/davehocking/PyLoxone-Audio/main/preview-build/PyLoxone-Audio-0.2.1-preview.zip)** · [SHA256SUMS](SHA256SUMS)
+The builder refuses a different commit/tree, dirty host, changed guide or existing
+output. It reads committed objects, not a broad workspace overlay. Complete
+previews remain excluded from Python wheels and source distributions.
 
-Check your installed versions and local changes first. Take a full downloaded Home Assistant backup. In the ZIP, start with `START-HERE.md` and verify its checksums before installing.
+## Historical artifacts — unchanged, not the current upgrade path
 
-Stop HA Core, move the complete old `custom_components/loxone` folder outside `custom_components`, and install the complete matching folder. Keep the existing integration entry, entities and `.storage`. Do not mix old/new files or manually install Python packages in a Terminal add-on. Home Assistant installs the bundled hash-pinned dependencies in its own runtime. Keep unrelated dashboard resources; remove only obsolete duplicate audio resources, then hard-refresh the browser.
-
-For rollback, restore the retained full HA backup: copying old component files alone does not reverse configuration/token migrations.
-
-## Pause correction
-
-Fresh native feedback can now satisfy Pause for an already-paused/stopped room, or a fully quiet group, without redundant commands. The adapter uses the library's shared qualifier. Playing or unqualified targets retain guarded handling, and genuine failures remain visible; no automatic retry or fallback is added.
-
-The simultaneous 14-player pause pattern is covered by offline HA regression tests. Please confirm that your own whole-house pause script completes with a dynamic group active.
-
-## Keep local climate changes
-
-This fix does not modify climate behaviour. Preserve and reconcile local changes, including upstream #541 customisations, before a whole-component replacement. Do not blindly overwrite a customised installation.
-
-The retained `pause-fix-from-private2.patch` and `pause-fix-from-private3.patch` are **historical 0.2.0-only patches to adapter private4**, not upgrades to 0.2.1. Version 0.2.1 changes the shared library dependency and requires its complete matching package.
-
-[Release notes](../RELEASE-NOTES-0.2.1.md) · [Visual tour](../docs/UI-TOUR.md)
+`PyLoxone-Audio-0.2.1-preview.zip` and root SHA256SUMS retain the earlier
+0.12.1/HA2026.11.3 private-API technology trial exactly; not this new public-pin
+build. Their embedded instructions apply only to that old stack. The old preview.py
+and private2/private3 pause patches are historical version-bound utilities, not
+installers/updaters for this successor. Do not mix their files or `_wheels` into the
+new component. Published older packages/tags are untouched.

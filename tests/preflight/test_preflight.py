@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("preflight", ROOT / "tools/preflight.py")
 assert spec is not None and spec.loader is not None
