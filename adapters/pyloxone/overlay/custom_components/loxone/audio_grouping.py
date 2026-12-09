@@ -130,6 +130,8 @@ class AudioGroupingOwner:
         self._play_feedback = {}
         self._preset_membership = None
         self._transport_task = None
+        self._recovery_task = None
+        self._recovery_generation = None
         self._content_reservations = {}
         self.native = AudioGroupCoordinator(
             binding[0],
@@ -1202,6 +1204,10 @@ class AudioGroupingOwner:
 
     async def async_close(self):
         self.disabled = True
+        recovery = self._recovery_task
+        if recovery is not None and recovery is not asyncio.current_task():
+            recovery.cancel()
+            await asyncio.gather(recovery, return_exceptions=True)
         try:
             await self.presentation.async_close()
         finally:
@@ -1243,6 +1249,14 @@ class AudioGroupingOwner:
         self.notify()
         return not self.disabled
 
+    async def _async_recover_groups(self):
+        """One bounded authoritative read, independent of the failed service result."""
+        try:
+            await self.native.async_recover()
+        finally:
+            self._recovery_task = None
+            self.notify()
+
     def notify(self):
         self.presentation.reconcile()
         self.native.observe_current()
@@ -1270,3 +1284,10 @@ class AudioGroupingOwner:
                         task.cancel()
             self._membership[player] = membership
             entity.async_schedule_update_ha_state()
+        if (not self.disabled and not self.native._closed and self.native.uncertain
+            and self._recovery_task is None
+            and self._recovery_generation != self.native._generation):
+            self._recovery_generation = self.native._generation
+            self._recovery_task = self.host.hass.async_create_background_task(
+                self._async_recover_groups(), "Loxone audio grouping recovery",
+            )

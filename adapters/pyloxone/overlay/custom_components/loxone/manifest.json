@@ -1,6 +1,10 @@
 {
   "domain": "loxone",
   "name": "PyLoxone",
+  "after_dependencies": [
+    "http",
+    "lovelace"
+  ],
   "codeowners": [
     "@JoDehli"
   ],
@@ -11,7 +15,7 @@
   "issue_tracker": "https://github.com/JoDehli/PyLoxone/issues",
   "requirements": [
     "pyloxone-api==0.6.1",
-    "PyLoxone-Audio==0.2.1"
+    "PyLoxone-Audio@file:///config/custom_components/loxone/_wheels/pyloxone_audio-0.2.2.dev1-py3-none-any.whl#sha256=46fafadc1d75794e20f42187fb422c853673e8c1a96d481d5af445d6c585da7f"
   ],
-  "version": "0.2.1"
+  "version": "0.13.0"
 }
