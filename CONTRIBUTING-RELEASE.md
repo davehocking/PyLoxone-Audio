@@ -89,7 +89,9 @@ its actual dependency installation. For the public-pin preview, Core12's native
 installer targets a **new isolated venv** via uv's interpreter selection; it never
 installs into the caller's HA runtime. The old bundled-wheel checker remains for
 historical previews on their qualified runtime. Preview material stays outside
-Python wheels/sdists, and the main owner README is unchanged.
+Python wheels/sdists. The current bug-only preview carries a hash-pinned development
+Audio wheel and unchanged public API0.6.1; its start-here and verification notes
+separate source, native installation and field-validation evidence.
 
 Delivery-only preparation may reuse exact-bound accepted product evidence while
 exercising new archive/build/installer/smoke checks. This does not create a cached

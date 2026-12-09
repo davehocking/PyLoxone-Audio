@@ -53,6 +53,10 @@ async def test_volume_failure_keeps_topology_and_confirmed_values_not_success(pl
         assert mean_volume_percent(list(levels.values())) == (25 if failure == 'outside-volume' else 19)
         def confirm(p, v):
             writes.append((p, v)); levels[p] = v; c.observe_current()
+        # A future deliberate exact-room request now uses the native ACK route.
+        async def native_confirm(p, v, *, is_current, on_send):
+            assert is_current(); on_send(); confirm(p, v)
+        sender.async_room_volume = native_confirm
         await c.async_volume(second, 21, levels.get, confirm, room_only=True)
         assert writes[-1] == (second, 21)
         await c.async_unjoin(first)
