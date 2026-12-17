@@ -60,6 +60,8 @@ Source controls depend on the player's current state and advertised capability. 
 
 ## Developers and credits
 
+For UI work, start with the [design language](DESIGN.md), its [approved/proposed/deployed visual references](docs/design/README.md) and the [UI change checklist](docs/design/CHECKLIST.md). The gallery distinguishes the private development snapshot from this published baseline; it is not an installation or release claim.
+
 The Home Assistant-independent library owns Audio Server commands, events and source policies. The host adapter owns setup, entities and cleanup and supplies current authentication. See [API](https://github.com/davehocking/PyLoxone-Audio/blob/main/API.md) and [contribution/testing](https://github.com/davehocking/PyLoxone-Audio/blob/main/CONTRIBUTING-RELEASE.md).
 
 Built on PyLoxone and its contributors' work. Thanks to Sebastian (@SebastianEitzert) for his contributions. Development is human-directed with LLM assistance. [Apache-2.0](https://github.com/davehocking/PyLoxone-Audio/blob/main/LICENSE); existing [notices](https://github.com/davehocking/PyLoxone-Audio/blob/main/NOTICE.md) are retained. The separate communication API retains its own licence.

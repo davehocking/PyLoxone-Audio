@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-17",
+  "meaning": "Status is per figure, never inferred from appearance. Deployed is observation, not approval of every pixel.",
+  "examples": [
+    {
+      "id": "deployed-management",
+      "status": "deployed-observation",
+      "image": "images/deployed-management.png",
+      "caption": "Current private deployment: two-column Management and exact-room directory. Existing small text/primary contrast are observations, not the proposed visual standard.",
+      "captured_utc": "2026-12-17T13:32:19.676Z",
+      "viewport": {
+        "width": 1440,
+        "height": 1050
+      },
+      "crop": [
+        272,
+        84,
+        1416,
+        900
+      ],
+      "redaction": "Visible room/group labels masked; sidebar/account context cropped. No DOM state or styling substituted.",
+      "redacted_regions": 6,
+      "source_image_sha256": "ce52fd6a007986e6a83b5b78f9825f25ebe6f8b6d92b359045760d1c40763cd7",
+      "image_sha256": "c804177b759ee1e18ea9733dd5665a41447eb6466c85ba21ef67a7cb0fccd2ef",
+      "core": "2026.12.2",
+      "audio": "0.2.2.dev2",
+      "communication_api": "0.6.1",
+      "executing_asset_sha256": "93c943735a2910dbda16700349d67ebbd5ca14bd437192c505ed2d8fa6c0ee0a",
+      "release_scope": "Private development snapshot, not evidence of published main or a public installable build."
+    },
+    {
+      "id": "deployed-combined",
+      "status": "deployed-observation",
+      "image": "images/deployed-combined.png",
+      "caption": "Current private deployment: explicitly whole-group controls above named member controls; Config roster remains locked without an elected Leader badge.",
+      "captured_utc": "2026-12-17T13:33:35.714Z",
+      "viewport": {
+        "width": 430,
+        "height": 932
+      },
+      "crop": [
+        0,
+        0,
+        420,
+        932
+      ],
+      "redaction": "Visible room/group labels masked; sidebar/account context cropped. No DOM state or styling substituted.",
+      "redacted_regions": 4,
+      "source_image_sha256": "026d8cfe3bd8880bedea8105a08d47ae444fd7df3f2ecb346e60c97ec8adf748",
+      "image_sha256": "37d431d82aedd8942fd4c2750b30da581bcff8a60ebd891551c000e0f95306ae",
+      "core": "2026.12.2",
+      "audio": "0.2.2.dev2",
+      "communication_api": "0.6.1",
+      "executing_asset_sha256": "93c943735a2910dbda16700349d67ebbd5ca14bd437192c505ed2d8fa6c0ee0a",
+      "release_scope": "Private development snapshot, not evidence of published main or a public installable build."
+    },
+    {
+      "id": "deployed-native-player",
+      "status": "deployed-observation",
+      "image": "images/deployed-native-player.png",
+      "caption": "Current private deployment: the original Home Assistant room player, with native artwork/source/skip-capability presentation. Do not replace it with the group manager.",
+      "captured_utc": "2026-12-17T13:34:06.710Z",
+      "viewport": {
+        "width": 430,
+        "height": 932
+      },
+      "crop": [
+        0,
+        49,
+        420,
+        932
+      ],
+      "redaction": "Visible room/group labels masked; sidebar/account context cropped. No DOM state or styling substituted.",
+      "redacted_regions": 1,
+      "source_image_sha256": "3aea89ebe6d4b205bf24963b94cda3f6c7e38c876ee6b499a702c611bfd51f40",
+      "image_sha256": "f5a740409fbbf654a0589bf451307d95ed96cec93933bf9dd3bd48a2e1841eba",
+      "core": "2026.12.2",
+      "audio": "0.2.2.dev2",
+      "communication_api": "0.6.1",
+      "executing_asset_sha256": "93c943735a2910dbda16700349d67ebbd5ca14bd437192c505ed2d8fa6c0ee0a",
+      "release_scope": "Private development snapshot, not evidence of published main or a public installable build."
+    },
+    {
+      "id": "deployed-template",
+      "status": "deployed-observation",
+      "image": "images/deployed-template.png",
+      "caption": "Current private deployment: untouched offline template draft. Red initial validation, a primary Cancel and small checkbox target are known audit deviations, not examples to copy.",
+      "captured_utc": "2026-12-17T13:34:46.996Z",
+      "viewport": {
+        "width": 430,
+        "height": 932
+      },
+      "crop": [
+        0,
+        0,
+        420,
+        932
+      ],
+      "redaction": "Visible room/group labels masked; sidebar/account context cropped. No DOM state or styling substituted.",
+      "redacted_regions": 0,
+      "source_image_sha256": "6e6e52c32e1473c6197d25be12f33f2c5e4ade15c241f9249e2cd35b11cd63a9",
+      "image_sha256": "4c7ca46ba498d3f9972a8daf344981454373a1f73b43bdb5d7d5b97ced749d10",
+      "core": "2026.12.2",
+      "audio": "0.2.2.dev2",
+      "communication_api": "0.6.1",
+      "executing_asset_sha256": "93c943735a2910dbda16700349d67ebbd5ca14bd437192c505ed2d8fa6c0ee0a",
+      "release_scope": "Private development snapshot, not evidence of published main or a public installable build."
+    },
+    {
+      "id": "approved-combined-mockup",
+      "status": "approved-layout",
+      "image": "images/approved-combined-mockup.png",
+      "caption": "Owner-approved combined group composition, 17 December 2026. Layout/scope reference only: example membership, playback state and volume arithmetic are not product semantics.",
+      "approval_date": "2026-12-17",
+      "image_sha256": "bc3fdc621d91d2a97383059fa62d66a1b27ee725c3da423ca1c33423600e2a62",
+      "unaltered_owner_approved_image": true
+    },
+    {
+      "id": "proposed-phone-components",
+      "status": "proposed-visual-refinement",
+      "image": "images/proposed-phone-components.png",
+      "caption": "Broader consistency proposal: shared controls, typography, spacing and offline template levels. Not blanket owner approval or deployed behaviour.",
+      "created_date": "2026-12-17",
+      "image_sha256": "d1fb54ec156fcf580a6505b5377f4aa9ad1276a539ebed325d24809ead8d03ac",
+      "live_or_device_evidence": false
+    },
+    {
+      "id": "proposed-operation-states",
+      "status": "proposed-visual-refinement",
+      "image": "images/proposed-operation-states.png",
+      "caption": "Illustrative operation-state styling. Keep actual backend reason/reference and confirmation stages; these are not actual household failures.",
+      "created_date": "2026-12-17",
+      "image_sha256": "02eba83af898080a9a3f4c943029adffe034829620552e0f884c41cf0dc8d651",
+      "live_or_device_evidence": false
+    },
+    {
+      "id": "proposed-empty-picker",
+      "status": "proposed-visual-refinement",
+      "image": "images/proposed-empty-picker.png",
+      "caption": "Proposed 320px presentation of the already-agreed openable empty-picker behaviour; final implementation still uses native components and real eligibility.",
+      "created_date": "2026-12-17",
+      "image_sha256": "aec830e15c560a85a179db8b61dcc0d0f916f921d6950595d20f715b1da70889",
+      "live_or_device_evidence": false
+    }
+  ]
+}
