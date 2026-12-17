@@ -27,6 +27,42 @@ def mean_volume_percent(levels):
     return (2 * sum(levels) + len(levels)) // (2 * len(levels))
 
 
+def plan_volume_targets(players, percent, levels, *, room_only=False):
+    """Plan absolute-room or unchanged additive-group levels without input mutation."""
+    from .native import AudioCommandError
+
+    if type(players) is not tuple or not players or len(players) > 256:
+        raise ValueError("invalid players")
+    seen = set()
+    for player in players:
+        if type(player) is not int or not 1 <= player <= 2147483647 or player in seen:
+            raise ValueError("invalid players")
+        seen.add(player)
+    if type(percent) is not int or not 0 <= percent <= 100:
+        raise ValueError("invalid percent")
+    if type(room_only) is not bool:
+        raise ValueError("invalid room scope")
+    if room_only:
+        if len(players) != 1:
+            raise ValueError("invalid room scope")
+        return {players[0]: percent}
+    selected = []
+    for player in players:
+        level = levels.get(player)
+        if type(level) is not int or not 0 <= level <= 100:
+            raise AudioCommandError("invalid group level")
+        selected.append(level)
+    mean = mean_volume_percent(selected)
+    if mean is None:
+        raise AudioCommandError("invalid group level")
+    delta = percent - mean
+    result = {}
+    for index, player in enumerate(players):
+        result[player] = max(0, min(100, selected[index] + delta))
+    return result
+
+
+
 @dataclass(frozen=True, slots=True)
 class AudioPlayerIdentity:
     player_id: int
@@ -431,6 +467,40 @@ class AudioGroupCoordinator:
                 self._conflict = True
         self.observe_current()
 
+    async def async_recover(self):
+        """Publish only a fresh read from this still-unobserved uncertainty epoch."""
+        from .native import AudioCommandError
+
+        generation, context, observation = self._generation, self.context(), self.observation
+        valid = True
+        task = asyncio.current_task()
+
+        def current():
+            nonlocal valid
+            valid = bool(valid and not self._closed and self.uncertain
+                         and generation == self._generation and context == self.context()
+                         and observation == self.observation)
+            return valid
+
+        self._requests.add(current)
+        self._tasks.add(task)
+        try:
+            async with asyncio.timeout(self.timeout), self._lock:
+                if not current():
+                    return False
+                value = await self.commands.async_read_groups(
+                    self.server_uuid, self.identities, is_current=current,
+                )
+                if not current():
+                    return False
+                self.observe(value)
+                return self.snapshot is not None
+        except (AudioCommandError, ValueError, TimeoutError):
+            return False
+        finally:
+            self._requests.discard(current)
+            self._tasks.discard(task)
+
     def _current(self):
         self._conflict = bool(
             self._conflict
@@ -549,7 +619,7 @@ class AudioGroupCoordinator:
             self._tasks.discard(task)
 
     async def async_volume(self, target, percent, read, send, *, room_only=False, qualified=lambda: True):
-        """Accept dynamic-group commands; keep ordinary room feedback semantics."""
+        """Accept typed exact-room/group writes; published volume stays passive."""
         from .native import AudioCommandError
 
         if type(percent) is not int or not 0 <= percent <= 100:
@@ -557,13 +627,10 @@ class AudioGroupCoordinator:
         before = _group_signature(self.snapshot)
         group = next((g for g in self.snapshot.groups if g.kind == "dynamic" and target in g.players), None) if self.snapshot else None
         native_group = group is not None and not room_only
+        native_request = native_group or room_only
         players = group.players if group is not None and not room_only else (target,)
         initial = {p: read(p) for p in players}
-        mean = mean_volume_percent(list(initial.values()))
-        if mean is None:
-            raise AudioCommandError("Every member needs current room volume feedback")
-        delta = percent - mean
-        targets = {p: max(0, min(100, v + delta)) for p, v in initial.items()}
+        targets = plan_volume_targets(players, percent, initial, room_only=room_only)
         request_current = self._watch_request(frozenset(players))
         task = asyncio.current_task()
         self._tasks.add(task)
@@ -579,7 +646,7 @@ class AudioGroupCoordinator:
             sent = True
             # The additive plan must still be current at its first dispatch.
             # Once sent, passive/clamped/delayed levels are not an ACK gate.
-            if native_group:
+            if native_request:
                 volume_armed = False
 
         def current():
@@ -596,24 +663,23 @@ class AudioGroupCoordinator:
                     raise AudioCommandError("Volume request superseded")
                 if room_only:
                     initial = {target: read(target)}
-                    if mean_volume_percent(list(initial.values())) is None:
-                        raise AudioCommandError("Current room volume feedback required")
-                    targets = {target: percent}
-                    volume_armed = True
+                    targets = plan_volume_targets(players, percent, initial, room_only=True)
                 self._scope, self._context, self._conflict = frozenset(players), self.context(), False
                 self._transport_before = before
                 acquired = True
                 for player in players:
                     if not current() or not self._current():
                         raise AudioCommandError("Partial volume request superseded; no rollback")
-                    if targets[player] == initial[player]:
+                    # Passive equality is not acknowledgement of this room
+                    # request; retain no-op skipping only for group plans.
+                    if not room_only and targets[player] == initial[player]:
                         continue
                     # Retain the serial command bound; group completion needs
                     # native acceptance, never a broadcast from every speaker.
                     if not room_only:
                         deadline.reschedule(asyncio.get_running_loop().time() + self.timeout)
                     sent_targets[player] = targets[player]
-                    if native_group:
+                    if native_request:
                         await self.commands.async_room_volume(player, targets[player],
                             is_current=current, on_send=on_send)
                         if not current() or not self._current():
@@ -633,7 +699,7 @@ class AudioGroupCoordinator:
                     self.volume_revision += 1
                 completed = True
         except TimeoutError:
-            message = "Group volume request timed out; partial sends not retried or undone" if native_group else "Volume feedback unconfirmed; partial sends not retried or undone"
+            message = "Group volume request timed out; partial sends not retried or undone" if native_group else "Room volume acknowledgement unconfirmed; partial sends not retried or undone" if room_only else "Volume feedback unconfirmed; partial sends not retried or undone"
             raise AudioCommandError(message) from None
         finally:
             if sent and not completed:

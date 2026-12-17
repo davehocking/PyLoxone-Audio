@@ -597,6 +597,20 @@ class AudioServerCommands:
         if not applicable() or result is not True:
             raise AudioCommandError('Room volume unacknowledged or superseded; no retry')
 
+    async def async_read_groups(self, server_uuid, identities, *, is_current):
+        """Read and validate a fresh complete topology; never replay a mutation."""
+        from .grouping import parse_group_snapshot
+
+        result = await self._async_request(
+            "audio/cfg/getsyncedplayers", "getsyncedplayers_result",
+            is_current=is_current, strict_reply=True,
+        )
+        value = {"audio_sync_event": result}
+        if (self._closed or not is_current()
+            or parse_group_snapshot(value, server_uuid, identities) is None):
+            raise AudioCommandError("Native grouping read is invalid or superseded")
+        return value
+
     async def async_update_group(self, group_id, members, *, is_current, on_send=None):
         """Send one typed group-ID update; authoritative state is a separate feed."""
         from .grouping import group_id_segment

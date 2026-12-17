@@ -168,6 +168,20 @@ def new_environment(python, target, source, env, logs, label):
     return executable
 
 
+def selected_preview(source, config):
+    selected = config.get("preview_archive")
+    if selected is None:
+        archives = list((source / "preview-build").glob("*-preview.zip"))
+    else:
+        relative = safe_path(selected)
+        if relative is None or not relative.parts or relative.parts[0] != "preview-build" or not str(relative).endswith("-preview.zip"):
+            raise ValueError("Invalid selected preview path")
+        archives = [source.joinpath(*relative.parts)]
+    if len(archives) != 1 or not archives[0].is_file():
+        raise RuntimeError("Expected exactly one selected downloadable preview")
+    return archives[0]
+
+
 def run_profile(source, config, work, logs):
     if config["python"] != f"{sys.version_info.major}.{sys.version_info.minor}":
         raise RuntimeError("Use Python " + config["python"] + " for preflight and hook installation")
@@ -198,12 +212,10 @@ def run_profile(source, config, work, logs):
         wheel = next((source / "dist").glob("*.whl"))
         stage([py, "-m", "pip", "install", "--no-deps", "--target", work / "wheel-install", wheel], source, env, logs, "wheel-install")
         stage([py, "tools/test_project.py", "library", "--library-root", work / "wheel-install", "--work-dir", work / "wheel-check"], source, env, logs, "library-wheel")
-        archives = list((source / "preview-build").glob("*-preview.zip"))
-        if len(archives) != 1:
-            raise RuntimeError("Expected exactly one downloadable preview")
+        archive_path = selected_preview(source, config)
         preview = work / "preview"
         preview.mkdir()
-        with zipfile.ZipFile(archives[0]) as archive:
+        with zipfile.ZipFile(archive_path) as archive:
             for name in archive.namelist():
                 relative = safe_path(name)
                 if relative is None:
@@ -266,9 +278,57 @@ def check_revision(repo, revision, force=False, export_dist=None):
     return revision
 
 
+def contribution_preflight(repo,args,text=None):
+    # Primary-owned IO/provenance seam. Public checks are fresh, never cached.
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import contribution_check as contribution
+    def configured(name):
+        row=subprocess.run(['git','config','--local','--get','contribution.'+name],cwd=repo,capture_output=True,text=True)
+        return row.stdout.strip() if row.returncode==0 else None
+    intent=args.intent or configured('intent') or 'home_only'
+    trusted=args.contract_dir or configured('contractDir')
+    if args.command=='push' and args.kind not in (None,'git_push'):
+        raise ValueError('The actual push entrypoint cannot be labelled local preparation')
+    if args.command=='check' and args.kind not in (None,'local_prepare'):
+        raise ValueError('Use publish-check for an outward operation')
+    kind=args.kind or ('local_prepare' if args.command=='check' else 'git_push')
+    operation=None
+    if kind=='local_prepare':
+        if args.remote or args.remote_url or args.updates:
+            raise ValueError('A remote operation cannot be labelled local preparation')
+        visibility='local';revisions=[args.ref]
+    else:
+        if not args.remote:raise ValueError('An actual configured push remote is required')
+        urls=git(repo,'remote','get-url','--push','--all',args.remote).splitlines()
+        if args.remote_url and args.remote_url not in urls:
+            raise ValueError('Hook transport differs from configured push destinations')
+        visibility=contribution.destination_visibility(repo,urls)
+        rows=contribution.ref_updates(text if text is not None else (args.updates.read_text() if args.updates else sys.stdin.read()))
+        if not rows:raise ValueError('No actual ref updates supplied')
+        revisions=list(dict.fromkeys(row['local_sha'] for row in rows if set(row['local_sha'])!={'0'})) or [args.ref]
+        classification=contribution.gate.classify_public_scope(intent,kind,visibility)
+        if classification=='publication_check' and trusted:
+            root=Path(trusted).resolve(strict=True)
+            if '.private' in root.parts or root.is_relative_to(Path(repo).resolve()):
+                raise ValueError('Accepted inputs must be outside candidate checkout')
+            claims=(args.claims_file.read_bytes() if args.claims_file else contribution._read(root,'claims.txt'))
+            operation=contribution.git_operation(urls,rows,claims,args.authority or configured('authority') or '')
+    for revision in revisions:
+        report=contribution.check(repo,revision,intent=intent,kind=kind,visibility=visibility,trusted=trusted,operation=operation)
+        print(json.dumps(report,sort_keys=True),flush=True)
+        if not report['passed']:raise RuntimeError('Public-contribution requirements refused this operation')
+    return revisions
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["check", "push", "install", "metadata"])
+    parser.add_argument("command", choices=["check", "push", "install", "metadata", "publish-check"])
+    parser.add_argument("--intent",choices=['home_only','public'],help='Intended sharing; actual public destinations override home_only')
+    parser.add_argument("--kind",choices=['local_prepare','git_push'])
+    parser.add_argument("--contract-dir",type=Path,help='Independently accepted primary inputs outside candidate checkout')
+    parser.add_argument("--authority",help='Actual owner-scope identifier; compared, never granted by this check')
+    parser.add_argument("--claims-file",type=Path,help='Actual outgoing claim text, if different from accepted claims.txt')
+    parser.add_argument("--updates",type=Path,help='Exact pre-push rows; otherwise read stdin')
     parser.add_argument("remote", nargs="?")
     parser.add_argument("remote_url", nargs="?")
     parser.add_argument("--ref", default="HEAD")
@@ -280,8 +340,13 @@ def main():
         if args.command == "install":
             install_hook(repo)
         elif args.command == "push":
-            for revision in outgoing_shas(sys.stdin.read()):
+            text=sys.stdin.read()
+            revisions=outgoing_shas(text)
+            if text:contribution_preflight(repo,args,text)
+            for revision in revisions:
                 check_revision(repo, revision)
+        elif args.command == "publish-check":
+            contribution_preflight(repo,args)
         elif args.command == "metadata":
             config = json.loads((repo / "preflight.json").read_text())
             folder = git_path(repo, "preflight/metadata")
@@ -292,6 +357,7 @@ def main():
                 snapshot(repo, git(repo, "rev-parse", "HEAD"), source)
                 metadata(source, config, child_environment(work), folder)
         else:
+            contribution_preflight(repo,args)
             check_revision(repo, args.ref, args.force, args.export_dist)
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

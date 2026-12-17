@@ -1,5 +1,6 @@
 {
   "profile": "library",
   "python": "3.14",
+  "preview_archive": "preview-build/bugfix-20261209/PyLoxone-Audio-0.2.2.dev1-bugfix-20261209-preview.zip",
   "hassfest_image": "ghcr.io/home-assistant/hassfest@sha256:82cc3e9cd1a5f12c3fbf075125272d644dc666f98012c0651582003c6c62e259"
 }

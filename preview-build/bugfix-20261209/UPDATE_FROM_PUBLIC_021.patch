@@ -1,0 +1,67 @@
+--- a/custom_components/loxone/_audio_build.py
++++ b/custom_components/loxone/_audio_build.py
+@@ -1,4 +1,4 @@
+ """Generated host identity; frontend identity comes from its asset manifest."""
+ HOST_VERSION = '0.13.0'
+-BACKEND_BUILD = '717c554e68e5e716c89cba8f019a490c36cd898d0211ab675e5f467a4ea1b308'
++BACKEND_BUILD = 'ed1db5ace44104c7ffa4b7b75f7aff0dcbf38ad5e648aa53a205856bf77a2660'
+ UI_BUILD = 'b3ed68a8f5f5fe3ca616031c96a6aa7d7f9019491b5a421780b8d88a2c0e7340'
+--- a/custom_components/loxone/audio_grouping.py
++++ b/custom_components/loxone/audio_grouping.py
+@@ -130,6 +130,8 @@
+         self._play_feedback = {}
+         self._preset_membership = None
+         self._transport_task = None
++        self._recovery_task = None
++        self._recovery_generation = None
+         self._content_reservations = {}
+         self.native = AudioGroupCoordinator(
+             binding[0],
+@@ -1202,6 +1204,10 @@
+ 
+     async def async_close(self):
+         self.disabled = True
++        recovery = self._recovery_task
++        if recovery is not None and recovery is not asyncio.current_task():
++            recovery.cancel()
++            await asyncio.gather(recovery, return_exceptions=True)
+         try:
+             await self.presentation.async_close()
+         finally:
+@@ -1242,6 +1248,14 @@
+         self.native.identities = tuple(binding[2])
+         self.notify()
+         return not self.disabled
++
++    async def _async_recover_groups(self):
++        """One bounded authoritative read, independent of the failed service result."""
++        try:
++            await self.native.async_recover()
++        finally:
++            self._recovery_task = None
++            self.notify()
+ 
+     def notify(self):
+         self.presentation.reconcile()
+@@ -1270,3 +1284,10 @@
+                         task.cancel()
+             self._membership[player] = membership
+             entity.async_schedule_update_ha_state()
++        if (not self.disabled and not self.native._closed and self.native.uncertain
++            and self._recovery_task is None
++            and self._recovery_generation != self.native._generation):
++            self._recovery_generation = self.native._generation
++            self._recovery_task = self.host.hass.async_create_background_task(
++                self._async_recover_groups(), "Loxone audio grouping recovery",
++            )
+--- a/custom_components/loxone/manifest.json
++++ b/custom_components/loxone/manifest.json
+@@ -15,7 +15,7 @@
+   "issue_tracker": "https://github.com/JoDehli/PyLoxone/issues",
+   "requirements": [
+     "pyloxone-api==0.6.1",
+-    "PyLoxone-Audio==0.2.1"
++    "PyLoxone-Audio@file:///config/custom_components/loxone/_wheels/pyloxone_audio-0.2.2.dev1-py3-none-any.whl#sha256=46fafadc1d75794e20f42187fb422c853673e8c1a96d481d5af445d6c585da7f"
+   ],
+   "version": "0.13.0"
+ }

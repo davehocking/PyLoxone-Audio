@@ -15,6 +15,71 @@ from pyloxone_api.connection import LoxoneConnection, LoxoneException
 
 _LOGGER = logging.getLogger(__name__)
 
+# Sent as client info with the token request; shown in the Miniserver's
+# list of tokens.
+CLIENT_INFO = "Home Assistant"
+
+# Websocket close code the Miniserver sends right after opening the socket
+# while this user is blocked after too many failed logins. The block is
+# temporary: the stored token is still valid and must be kept.
+USER_BLOCKED_CLOSE_CODE = 4003
+# Websocket close code for a user that the Miniserver has disabled. Retrying
+# cannot succeed until an administrator enables the user again.
+USER_DISABLED_CLOSE_CODE = 4006
+# Seconds to wait before the first retry after a block. Attempts during the
+# block can extend it, so the delay doubles with every consecutive block up
+# to USER_BLOCK_RETRY_MAX_DELAY (10, 20, 40, then 60 min).
+USER_BLOCK_RETRY_DELAY = 600
+USER_BLOCK_RETRY_MAX_DELAY = 3600
+
+
+def user_block_retry_delay(attempt: int) -> int:
+    """Seconds to wait after the ``attempt``-th consecutive block (0-based)."""
+    return min(USER_BLOCK_RETRY_DELAY * 2 ** min(attempt, 16), USER_BLOCK_RETRY_MAX_DELAY)
+
+
+def _close_code(err: BaseException) -> int | None:
+    """Websocket close code behind ``err``, if the library raised it for one.
+
+    pyloxone-api raises ``LoxoneUnauthorisedError`` ``from`` the websocket
+    ``ConnectionClosed``, so the close code is read from the cause.
+    """
+    return getattr(getattr(err.__cause__, "rcvd", None), "code", None)
+
+
+def is_user_blocked(err: BaseException) -> bool:
+    """True if ``err`` was raised for a 4003 close (temporary user block)."""
+    return _close_code(err) == USER_BLOCKED_CLOSE_CODE
+
+
+def is_user_disabled(err: BaseException) -> bool:
+    """True if ``err`` was raised for a 4006 close (user disabled)."""
+    return _close_code(err) == USER_DISABLED_CLOSE_CODE
+
+
+# The token itself. ``binding``, ``public_key_pin`` and ``client_uuid``
+# describe the Miniserver and this client, not the token: they must survive
+# a token reset. The library reads the pin and the uuid only for a matching
+# ``binding``; without it a reset would drop the pin and register a new
+# client on the Miniserver.
+_EMPTY_TOKEN_FIELDS = {"token": "", "hash_alg": "", "valid_until": ""}
+_TOKEN_ONLY_FIELDS = ("unsecure_password",)
+
+
+def cleared_token_data(data: dict) -> dict:
+    """``data`` without the token, keeping the binding, pin and client uuid."""
+    new_data = {**data, **_EMPTY_TOKEN_FIELDS}
+    for key in _TOKEN_ONLY_FIELDS:
+        new_data.pop(key, None)
+    return new_data
+
+
+def clear_stored_token(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+    """Drop the stored token of ``config_entry`` (see ``cleared_token_data``)."""
+    hass.config_entries.async_update_entry(
+        config_entry, data=cleared_token_data(dict(config_entry.data))
+    )
+
 
 class _ConfigEntryTokenStore:
     """Persist the Loxone token in the ConfigEntry (``TokenStore`` protocol).
@@ -48,16 +113,7 @@ class _ConfigEntryTokenStore:
             self._before_save()
         try:
             if token is None:
-                new_data = {
-                    **self._entry.data,
-                    "token": "",
-                    "hash_alg": "",
-                    "valid_until": "",
-                }
-                # Reset token authority, not server/client identity. The API
-                # validates this existing binding before reusing pin or UUID.
-                # Never synthesize a binding from potentially changed options.
-                new_data.pop("unsecure_password", None)
+                new_data = cleared_token_data(dict(self._entry.data))
             else:
                 # token, valid_until, hash_alg, unsecure_password, binding
                 new_data = {**self._entry.data, **token}
@@ -83,8 +139,17 @@ class _ConfigEntryTokenStore:
 
 
 def _collect_control_uuids(structure_file: dict) -> frozenset[str]:
-    """Collect the UUIDs of all controls and subcontrols (``uuidAction``)."""
+    """Collect the UUIDs of all controls and subcontrols (``uuidAction``).
+
+    The message center is not in ``controls`` but in its own top-level
+    ``messageCenter`` section; its UUIDs are included so that its commands
+    (``getEntries/2``) are routed when several Miniservers are set up.
+    """
     uuids: set[str] = set()
+    for key, entry in (structure_file.get("messageCenter") or {}).items():
+        uuids.add(key)
+        if isinstance(entry, dict) and entry.get("uuidAction"):
+            uuids.add(entry["uuidAction"])
     for key, control in (structure_file.get("controls") or {}).items():
         uuids.add(key)
         if not isinstance(control, dict):
@@ -157,8 +222,13 @@ class LoxoneCoordinator(DataUpdateCoordinator):
                 self.api.get_token_dict().get("token", ""))
 
     async def async_send_command(self, device_uuid, value, *, is_current=None):
-        """Public API caller; optional diagnostics never own the transport."""
-        kwargs = {} if is_current is None else {"is_current": is_current}
+        """Admit a command to the released API queue, not confirm its send.
+
+        ``is_current`` is checked only before submission. Once accepted, work
+        may still send after a context change, caller cancellation or timeout.
+        Optional diagnostics never own the transport or imply completion.
+        """
+        kwargs = {}
         collector = self.audio_diagnostics
         try:
             if collector is not None and collector.enabled:
@@ -169,7 +239,14 @@ class LoxoneCoordinator(DataUpdateCoordinator):
             # Optional evidence must never suppress, change or replay a command.
             # Do not log exception text or the raw control/value.
             pass
+        if is_current is not None and not is_current():
+            raise RuntimeError("Command authority is unavailable before queue submission")
         return await self.api.send_websocket_command(device_uuid, value, **kwargs)
+
+    def revoke_audio_authentication(self) -> None:
+        """Retire this terminally failed owner's authority before storage or repair."""
+        self._audio_authentication_failed = True
+        self._observe_audio_authentication()
 
     def _observe_audio_authentication(self) -> None:
         """Synchronous, owner-bound and independently contained pre-save hook."""
@@ -212,6 +289,7 @@ class LoxoneCoordinator(DataUpdateCoordinator):
             # The library loads the stored token (if it matches this
             # connection) and saves every new token through the store.
             token_store=_ConfigEntryTokenStore(self.hass, self.config_entry, self._observe_audio_authentication),
+            client_info=CLIENT_INFO,
         )
         try:
             session = async_get_clientsession(self.hass)

@@ -2,7 +2,7 @@
 
 Audio features for [PyLoxone](https://github.com/JoDehli/PyLoxone), using the music accounts already configured in Loxone and the existing Home Assistant room players. No second integration or separate audio login.
 
-**Library 0.2.1** and **reference audio adapter 0.2.1** must be updated together. The upstream PyLoxone host version is a separate compatibility baseline. Installing the Python library alone does not replace the host integration or its frontend.
+**Bug-only development preview: Audio/reference adapter 0.2.2.dev1.** The [complete preview and test instructions](preview-build/bugfix-20261209/START-HERE.md) carry the exact development wheel; this is not a PyPI or upstream release. Published library **0.2.1** remains unchanged. Update the matching adapter and library together; the upstream PyLoxone host version is a separate compatibility baseline. Installing the library alone does not replace the host integration or its frontend.
 
 ## What it adds
 
@@ -33,9 +33,9 @@ Despite its name, that option also enables browsing, source selection and return
 
 ## Compatibility and installation
 
-The reference adapter targets PyLoxone's extracted `pyloxone-api` architecture. It requires the guarded-send/observer API extension: unmodified `pyloxone-api==0.6.1` does not provide that interface. Do not replace the dependency with stock 0.6.1 or copy this adapter over an arbitrary host version. See the [version-bound adapter guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md) for the exact host base and dependency requirements.
+The current reference adapter is pinned to upstream master `6acf6d04388769d8caee3ee4d5faf75be4bcf169` and uses **unchanged public `pyloxone-api==0.6.1`**. Ordinary Next/Previous retain that API's queued acceptance semantics. No guarded-send API extension or API #31 is required. Older `jo-review` instructions describe a superseded architecture, not this preview.
 
-**Technology trial:** A [version-pinned manual preview](https://github.com/davehocking/PyLoxone-Audio/tree/main/preview-build) bundles the matching integration/UI and patched API so it can be tried before upstream adoption. It is **not a general upgrade or HACS release**: read its exact version requirements, update/overwrite warning and backup instructions first.
+**Development preview:** The [version-pinned complete preview](preview-build/bugfix-20261209/START-HERE.md) bundles the matching integration/UI and exact development Audio wheel, while resolving public API 0.6.1 normally. It is **not a general upgrade, PyPI release or HACS repository**: read the climate-safe update/rollback route, exact version requirements and backup instructions first.
 
 For standalone library development on Python 3.14 or newer:
 
