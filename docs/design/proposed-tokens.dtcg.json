@@ -1,0 +1,310 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "$description": "Native-adjacent Audio UI. These visual tokens record the owner-approved visual direction, not already-deployed CSS; the approved interaction contracts in the body take precedence.",
+  "color": {
+    "$type": "color",
+    "primary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0.318,
+          0.404
+        ],
+        "hex": "#005167"
+      }
+    },
+    "primaryLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0.376,
+          0.471
+        ],
+        "hex": "#006078"
+      }
+    },
+    "onPrimary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#ffffff"
+      }
+    },
+    "background": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.082,
+          0.098,
+          0.106
+        ],
+        "hex": "#15191b"
+      }
+    },
+    "surface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.125,
+          0.149,
+          0.157
+        ],
+        "hex": "#202628"
+      }
+    },
+    "text": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.929,
+          0.945,
+          0.953
+        ],
+        "hex": "#edf1f3"
+      }
+    },
+    "muted": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.702,
+          0.745,
+          0.765
+        ],
+        "hex": "#b3bec3"
+      }
+    },
+    "accent": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.545,
+          0.847,
+          0.969
+        ],
+        "hex": "#8bd8f7"
+      }
+    },
+    "errorSurface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.22,
+          0.122,
+          0.153
+        ],
+        "hex": "#381f27"
+      }
+    },
+    "errorText": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          0.729,
+          0.78
+        ],
+        "hex": "#ffbac7"
+      }
+    },
+    "backgroundLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.953,
+          0.961,
+          0.965
+        ],
+        "hex": "#f3f5f6"
+      }
+    },
+    "surfaceLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#ffffff"
+      }
+    },
+    "textLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.094,
+          0.141,
+          0.165
+        ],
+        "hex": "#18242a"
+      }
+    },
+    "mutedLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.302,
+          0.376,
+          0.412
+        ],
+        "hex": "#4d6069"
+      }
+    },
+    "accentLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0.404,
+          0.494
+        ],
+        "hex": "#00677e"
+      }
+    },
+    "errorSurfaceLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          0.945,
+          0.957
+        ],
+        "hex": "#fff1f4"
+      }
+    },
+    "errorTextLight": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.525,
+          0.149,
+          0.231
+        ],
+        "hex": "#86263b"
+      }
+    }
+  },
+  "spacing": {
+    "$type": "dimension",
+    "xs": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "sm": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "md": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "lg": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    },
+    "xl": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    }
+  },
+  "rounded": {
+    "$type": "dimension",
+    "field": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "dialog": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    },
+    "action": {
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      }
+    }
+  },
+  "typography": {
+    "heading": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "var(--ha-font-family-body, Roboto, sans-serif)",
+        "fontSize": {
+          "value": 16,
+          "unit": "px"
+        },
+        "fontWeight": 600,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        },
+        "lineHeight": 1.4
+      }
+    },
+    "body": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "var(--ha-font-family-body, Roboto, sans-serif)",
+        "fontSize": {
+          "value": 14,
+          "unit": "px"
+        },
+        "fontWeight": 400,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        },
+        "lineHeight": 1.5
+      }
+    },
+    "metadata": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "var(--ha-font-family-body, Roboto, sans-serif)",
+        "fontSize": {
+          "value": 13,
+          "unit": "px"
+        },
+        "fontWeight": 400,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        },
+        "lineHeight": 1.5
+      }
+    }
+  },
+  "$extensions": {
+    "org.pyloxone-audio.design": {
+      "status": "approved-visual-direction",
+      "automatic_runtime_application": false,
+      "source": "../../DESIGN.md",
+      "source_sha256": "57b1317cd9ca96c77c2e4eefe6897abec2346d0f3a6ae6fb2e940075b2e9a8a1",
+      "generator": "@google/design.md 0.5.0",
+      "approval_date": "2026-12-17",
+      "approval_scope": "Owner approved mock-ups and required guide publication/use; implementation and deployed evidence remain separate.",
+      "legacy_proposal_filename_retained": true
+    }
+  }
+}
