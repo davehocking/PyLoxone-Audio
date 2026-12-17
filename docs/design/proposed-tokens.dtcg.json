@@ -1,6 +1,6 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
-  "$description": "Native-adjacent Audio UI. These visual tokens are a proposed alignment profile, not deployed CSS or blanket approval; the approved interaction contracts in the body take precedence.",
+  "$description": "Native-adjacent Audio UI. These visual tokens record the owner-approved visual direction, not already-deployed CSS; the approved interaction contracts in the body take precedence.",
   "color": {
     "$type": "color",
     "primary": {
@@ -297,11 +297,14 @@
   },
   "$extensions": {
     "org.pyloxone-audio.design": {
-      "status": "proposed-visual-refinement",
+      "status": "approved-visual-direction",
       "automatic_runtime_application": false,
       "source": "../../DESIGN.md",
-      "source_sha256": "7253d52e63c07bbaac2987eeaf749059d5882600a9a7ccebd31154354b74c228",
-      "generator": "@google/design.md 0.5.0"
+      "source_sha256": "57b1317cd9ca96c77c2e4eefe6897abec2346d0f3a6ae6fb2e940075b2e9a8a1",
+      "generator": "@google/design.md 0.5.0",
+      "approval_date": "2026-12-17",
+      "approval_scope": "Owner approved mock-ups and required guide publication/use; implementation and deployed evidence remain separate.",
+      "legacy_proposal_filename_retained": true
     }
   }
 }

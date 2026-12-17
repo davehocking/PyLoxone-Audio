@@ -7,7 +7,7 @@
       "id": "deployed-management",
       "status": "deployed-observation",
       "image": "images/deployed-management.png",
-      "caption": "Current private deployment: two-column Management and exact-room directory. Existing small text/primary contrast are observations, not the proposed visual standard.",
+      "caption": "Current private deployment: two-column Management and exact-room directory. Existing small text/primary contrast are observations, not the approved visual standard.",
       "captured_utc": "2026-12-17T13:32:19.676Z",
       "viewport": {
         "width": 1440,
@@ -118,30 +118,39 @@
     },
     {
       "id": "proposed-phone-components",
-      "status": "proposed-visual-refinement",
+      "status": "approved-visual-direction",
       "image": "images/proposed-phone-components.png",
-      "caption": "Broader consistency proposal: shared controls, typography, spacing and offline template levels. Not blanket owner approval or deployed behaviour.",
+      "caption": "Owner-approved consistency direction: shared controls, typography, spacing and offline template levels. Visual direction approved; implementation/deployment remain separate.",
       "created_date": "2026-12-17",
       "image_sha256": "d1fb54ec156fcf580a6505b5377f4aa9ad1276a539ebed325d24809ead8d03ac",
-      "live_or_device_evidence": false
+      "live_or_device_evidence": false,
+      "previous_status": "proposed-visual-refinement",
+      "approval_date": "2026-12-17",
+      "approval_scope": "Owner approved the mock-ups and authorised guide publication and future use; not a claim of line-by-line guide review or deployment."
     },
     {
       "id": "proposed-operation-states",
-      "status": "proposed-visual-refinement",
+      "status": "approved-visual-direction",
       "image": "images/proposed-operation-states.png",
       "caption": "Illustrative operation-state styling. Keep actual backend reason/reference and confirmation stages; these are not actual household failures.",
       "created_date": "2026-12-17",
       "image_sha256": "02eba83af898080a9a3f4c943029adffe034829620552e0f884c41cf0dc8d651",
-      "live_or_device_evidence": false
+      "live_or_device_evidence": false,
+      "previous_status": "proposed-visual-refinement",
+      "approval_date": "2026-12-17",
+      "approval_scope": "Owner approved the mock-ups and authorised guide publication and future use; not a claim of line-by-line guide review or deployment."
     },
     {
       "id": "proposed-empty-picker",
-      "status": "proposed-visual-refinement",
+      "status": "approved-visual-direction",
       "image": "images/proposed-empty-picker.png",
-      "caption": "Proposed 320px presentation of the already-agreed openable empty-picker behaviour; final implementation still uses native components and real eligibility.",
+      "caption": "Owner-approved 320px presentation of the already-agreed openable empty-picker behaviour; final implementation still uses native components and real eligibility.",
       "created_date": "2026-12-17",
       "image_sha256": "aec830e15c560a85a179db8b61dcc0d0f916f921d6950595d20f715b1da70889",
-      "live_or_device_evidence": false
+      "live_or_device_evidence": false,
+      "previous_status": "proposed-visual-refinement",
+      "approval_date": "2026-12-17",
+      "approval_scope": "Owner approved the mock-ups and authorised guide publication and future use; not a claim of line-by-line guide review or deployment."
     }
   ]
 }

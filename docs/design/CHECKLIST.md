@@ -32,7 +32,7 @@ Use with [DESIGN.md](../../DESIGN.md) and the [A/D/P visual gallery](README.md).
 - [ ] Attach affected before/after examples and exact source/build identity. Label synthetic versus deployed captures; crop/redact personal/network/account information.
 - [ ] Exercise relevant actual compiled-native paths and positive/negative request targets. A mock-up, a blocked request or a passing component stub is not live device success.
 - [ ] Keep strict pre-existing acceptance tests; if an oracle is incomplete or superseded, retain its original result and document the separate correction. Include negative checks for forbidden actions, not only element presence.
-- [ ] Update this guide/gallery/evidence register together when the agreed design changes. Do not apply the proposed token export as runtime CSS without its own implementation scope.
+- [ ] Update this guide/gallery/evidence register together when the agreed design changes. Do not apply the reference token export as runtime CSS without its own scoped implementation and review.
 - [ ] State what was not verified: physical phone, sound, firmware, recovery or public installation, as applicable. Browser emulation is not iPhone acceptance.
 - [ ] Follow the existing independent review, private activation and public publication boundaries; a docs/style change grants none of these automatically.
 

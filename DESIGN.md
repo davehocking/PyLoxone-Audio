@@ -1,8 +1,8 @@
 ---
 version: alpha
 name: PyLoxone Audio
-description: "Native-adjacent Audio UI. These visual tokens are a proposed alignment profile, not deployed CSS or blanket approval; the approved interaction contracts in the body take precedence."
-x-visual-profile-status: proposed
+description: "Native-adjacent Audio UI. These visual tokens record the owner-approved visual direction, not already-deployed CSS; the approved interaction contracts in the body take precedence."
+x-visual-profile-status: approved-direction-not-yet-deployed
 colors:
   primary: "#005167"
   primaryLight: "#006078"
@@ -106,13 +106,13 @@ components:
 
 ## Overview
 
-**A shared review contract for Audio-owned UI—not a new theme, a replacement Home Assistant player or a claim that every current screen already conforms.** Start here before a UI change, then read the [visual reference gallery](docs/design/README.md) and use the [change checklist](docs/design/CHECKLIST.md).
+**A shared review contract for Audio-owned UI—not a new theme, a replacement Home Assistant player or a claim that every current screen already conforms.** Consult this guide for every new development increment, including Hermes-owned work; UI changes must follow its relevant contracts. Start here before a UI change, then read the [visual reference gallery](docs/design/README.md) and use the [change checklist](docs/design/CHECKLIST.md).
 
-There are three deliberately different kinds of evidence:
+Keep these deliberately different kinds of authority separate:
 
 - **Approved:** owner-agreed interaction/composition rules and the original combined-view mock-up. Its example playback, membership and levels are not algorithms.
 - **Deployed observation:** dated, cropped/redacted screenshots of the real private installation. They show what was rendered, including known inconsistencies; they are not approval of every pixel or proof of a public release.
-- **Proposed visual refinement:** the broader consistency mock-ups and the token profile above. Do not silently promote these to shipped behaviour or use this documentation to expand a frozen implementation ticket.
+- **Approved visual direction, implementation pending:** the broader consistency mock-ups and the token profile above, approved by the owner on 17 December 2026. The owner authorised publication and required future development—including Hermes—to use this guide, without claiming a line-by-line review. Approval is not deployment; implement within the next explicitly scoped increment, not by changing an already-frozen one.
 
 The guide itself is maintained in this repository. Approval status belongs to each rule/example, not to the newest-looking screenshot. The [evidence register](docs/design/evidence.json) records image provenance and the deployed frontend identity.
 
@@ -129,16 +129,16 @@ The guide itself is maintained in this repository. Approval status belongs to ea
 
 ## Colors
 
-Use the Home Assistant theme and native component semantics as the starting point. The front matter is a **proposed custom-layer reference palette**, drawn from the consistency mock-ups; it must not become a global HA override or an automatic implementation change. The machine-readable [proposed token export](docs/design/proposed-tokens.dtcg.json) has the same scope.
+Use the Home Assistant theme and native component semantics as the starting point. The front matter is an **owner-approved custom-layer reference palette**, drawn from the consistency mock-ups; it must not become a global HA override or an automatic implementation change. The machine-readable [reference token export](docs/design/proposed-tokens.dtcg.json) has the same scope.
 
 - Brand accent communicates a relevant action/state; it is not an instruction to put white normal-size text on any bright accent fill.
-- Enabled normal text must meet **4.5:1** against its actual rendered background. Measure the native inner button, opacity and hover/focus state, not merely an outer CSS declaration. The proposed primary pairs measure 8.85:1 dark and 7.13:1 light.
+- Enabled normal text must meet **4.5:1** against its actual rendered background. Measure the native inner button, opacity and hover/focus state, not merely an outer CSS declaration. The reference primary pairs measure 8.85:1 dark and 7.13:1 light.
 - Neutral actions, unavailable controls, pending feedback and errors have distinct meanings. Disabled-control contrast is not being counted as an enabled-text pass.
 - Error colour must not be the default untouched-form appearance. Actual failure reasons and diagnostic references take priority over an attractive stock sentence.
 
 ## Typography
 
-Inherit the host font and respect real HA/WA font scaling. The proposed custom-layer reference scale is 16px headings, 14px body/actions and 13px metadata at its default size, with 1.4–1.5 line height. Essential room identity, state and action text must not shrink merely to make a grid fit.
+Inherit the host font and respect real HA/WA font scaling. The approved custom-layer reference scale is 16px headings, 14px body/actions and 13px metadata at its default size, with 1.4–1.5 line height. Essential room identity, state and action text must not shrink merely to make a grid fit.
 
 Use sentence case in new custom UI. Preserve agreed control names and existing native host terminology where changing it would confuse navigation. Include meaningful accessible names for icon-only actions and their exact room/group scope.
 
@@ -156,7 +156,7 @@ Keep a restrained native-adjacent layer hierarchy: page, cards, active dialog, c
 
 ## Shapes
 
-The proposed custom profile uses 12px fields/cards, 16px dialogs and established pill action roles. Shape follows component role, not a global "make everything round" rule. Native icon buttons and the native player's circular Play control are valid host UI; they do not justify a large circular Join action.
+The approved custom profile uses 12px fields/cards, 16px dialogs and established pill action roles. Shape follows component role, not a global "make everything round" rule. Native icon buttons and the native player's circular Play control are valid host UI; they do not justify a large circular Join action.
 
 ## Components
 
@@ -165,11 +165,11 @@ The proposed custom profile uses 12px fields/cards, 16px dialogs and established
 | Management/directory | Responsive panels, readable identity/state, exact room and group entrypoints; directory volumes are readouts, not aggregate controls | [Deployed Management](docs/design/README.md#deployed-management) |
 | Combined group context | Whole-group controls above named members; fixed roster locks; no arbitrary leader fallback | [Approved composition and deployed result](docs/design/README.md#approved-combined-composition) |
 | Native Room Player/browser | Preserve real native capability/artwork/source/skip/history; do not redraw in the custom manager | [Deployed native player](docs/design/README.md#deployed-native-room-player) |
-| Join/Move | Exact empty option inside an openable picker; standard arrow; explicit scoped confirmation and real eligibility | [Narrow picker proposal](docs/design/README.md#proposed-narrow-picker) |
-| Volume | Shared presentation/readout placement, explicit live/group/room/draft scope, unchanged backend semantics | [Component refinement proposal](docs/design/README.md#proposed-component-refinement) |
-| Forms/templates | One commit action; neutral Cancel/Close; full-height saved-level label; neutral initial help and actual validation | [Observed draft versus proposed refinement](docs/design/README.md#deployed-template-draft) |
+| Join/Move | Exact empty option inside an openable picker; standard arrow; explicit scoped confirmation and real eligibility | [Approved narrow picker](docs/design/README.md#approved-narrow-picker) |
+| Volume | Shared presentation/readout placement, explicit live/group/room/draft scope, unchanged backend semantics | [Approved component direction](docs/design/README.md#approved-component-direction) |
+| Forms/templates | One commit action; neutral Cancel/Close; full-height saved-level label; neutral initial help and actual validation | [Observed draft versus approved refinement](docs/design/README.md#deployed-template-draft) |
 | Destructive confirmations | Name the action and object, e.g. Delete template + Cancel; no generic Yes/No or destructive default focus | [Review checklist](docs/design/CHECKLIST.md) |
-| Feedback | Local accessible status; distinguish not sent, attempted/unconfirmed, partial and observed result; no automatic retry/replay/rollback or optimistic playback | [Illustrative operation states](docs/design/README.md#proposed-operation-states) |
+| Feedback | Local accessible status; distinguish not sent, attempted/unconfirmed, partial and observed result; no automatic retry/replay/rollback or optimistic playback | [Illustrative operation states](docs/design/README.md#approved-operation-states) |
 | About/support | Distinct integration/library/communication API labels; loaded/expected/executing details remain available progressively | [Review checklist](docs/design/CHECKLIST.md) |
 
 A form's commit hierarchy is not a reason to collapse the paired Play/Pause controls. A reference image never waives runtime targeting, host ownership, availability or stale-request protections.
