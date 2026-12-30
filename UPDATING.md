@@ -1,5 +1,7 @@
 # Update and recovery
 
+For the separate Audio 0.2.4 tester installer, use its [matched update, rollback and overlay guide](preview-build/0.2.4/UPDATING.md). The replacement instructions below apply only to the historical 0.2.1 reference adapter.
+
 Update **PyLoxone-Audio 0.2.1 and reference audio adapter 0.2.1 together**. Use the adapter matching the documented upstream host base and communication API interface. A package-manager upgrade alone does not replace component files or static resources.
 
 1. Make a supported full Home Assistant backup, including configuration and the current custom integration. Keep the previous complete integration and matching dependencies.

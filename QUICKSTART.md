@@ -1,5 +1,7 @@
 # Quick start
 
+For the 0.2.4 side-by-side tester preview, follow [Start here](preview-build/0.2.4/START-HERE.md). The steps below apply only to the published 0.2.1 reference adapter.
+
 Use the matching PyLoxone audio adapter and PyLoxone-Audio 0.2.1 together. Installing the library alone does not replace Home Assistant component files or browser resources.
 
 1. Check the exact host base and communication API requirements in [the adapter guide](https://github.com/davehocking/PyLoxone-Audio/blob/main/adapters/pyloxone/jo-review/README.md). Stock API 0.6.1 does not implement the required guarded-send interface.

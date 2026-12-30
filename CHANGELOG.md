@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 tester preview (side by side, no migration)
+
+- Reusable IDs for supported Loxone Radio and Local Library content, plus **Copy Media ID** for confirmed group members.
+- Grouped Local Library selection respects paused peers. Revised Audioserver Management and clearer native automation and announcement instructions.
+- Notification-only firmware availability for eligible AudioServers, enabled by default. No firmware installation, device/entity migration, TuneIn name search or Spotify saved replay.
+- [Manual tester installer and guides](preview-build/0.2.4/README.md). No Python package release or Marketplace/HACS listing.
+
 ## 0.2.1
 
 - Make Pause idempotent for fresh, confirmed paused/stopped rooms and fully quiet groups, reducing redundant traffic during all-room pause calls.
