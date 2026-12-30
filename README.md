@@ -1,5 +1,7 @@
 # PyLoxone-Audio
 
+**Trying Audio 0.2.4?** Use the [side-by-side tester installer and Start Here guide](preview-build/0.2.4/README.md). It leaves stock PyLoxone in place and does not migrate devices or entities. The rest of this page describes the published 0.2.1 library and reference adapter, not the 0.2.4 installer.
+
 Audio features for [PyLoxone](https://github.com/JoDehli/PyLoxone), using the music accounts already configured in Loxone and the existing Home Assistant room players. No second integration or separate audio login.
 
 **Library 0.2.1** and **reference audio adapter 0.2.1** must be updated together. The upstream PyLoxone host version is a separate compatibility baseline. Installing the Python library alone does not replace the host integration or its frontend.
